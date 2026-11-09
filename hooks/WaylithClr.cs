@@ -171,6 +171,13 @@ namespace WaylithClr
 			return method.MethodHandle;
 		}
 
+		/// <summary>Since 1.7.5000 (the Prepatcher layer's stages): the handle of the method's definition, by its metadata token.</summary>
+		public static RuntimeMethodHandle GetDefinitionHandle(MethodBase method)
+		{
+			ArgumentNullException.ThrowIfNull(method);
+			return ResolveMethodDef(method.Module, method.MetadataToken);
+		}
+
 		public static MethodBase GetMethodFromHandle(RuntimeMethodHandle method)
 		{
 			return MethodBase.GetMethodFromHandle(method);
