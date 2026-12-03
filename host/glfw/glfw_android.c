@@ -114,6 +114,7 @@ typedef void (*GLFWmonitorfun)(GLFWmonitor*, int);
 typedef void (*GLFWjoystickfun)(int, int);
 typedef void (*GLFWglproc)(void);
 typedef void (*GLFWvkproc)(void);
+typedef void (*GLFWandroidsurfacefun)(void* nativeWindow, int width, int height);
 
 // ---- the event queue, filled by the glue thread, drained by the engine thread ----
 enum { EV_WINDOW_INIT = 1, EV_WINDOW_TERM, EV_RESIZE, EV_FOCUS, EV_CURSOR, EV_BUTTON, EV_SCROLL, EV_KEY, EV_CHAR, EV_CLOSE };
@@ -123,6 +124,7 @@ typedef struct Event
     int type;
     int a, b, c, d;
     double x, y;
+    void* ptr;
 } Event;
 
 #define QUEUE_CAP 4096
@@ -228,6 +230,7 @@ static GLFWkeyfun cb_key;
 static GLFWcharfun cb_char;
 static GLFWcharmodsfun cb_charmods;
 static GLFWdropfun cb_drop;
+static GLFWandroidsurfacefun cb_surface;
 
 static void set_error(int code, const char* text)
 {
@@ -253,7 +256,7 @@ static void push_locked(const Event* e)
 
 static void push(int type, int a, int b, int c, int d, double x, double y)
 {
-    Event e = { type, a, b, c, d, x, y };
+    Event e = { type, a, b, c, d, x, y, NULL };
     pthread_mutex_lock(&g_lock);
     push_locked(&e);
     pthread_mutex_unlock(&g_lock);
@@ -279,7 +282,7 @@ static void on_app_cmd(struct android_app* app, int32_t cmd)
             void (*changed)(void) = (void (*)(void))dlsym(g_vulkan, "port17_vulkan_window_changed");
             if (changed) changed();
         }
-        Event e = { EV_WINDOW_INIT, engine_width_locked(), engine_height_locked(), g_width, g_height, 0, 0 };
+        Event e = { EV_WINDOW_INIT, engine_width_locked(), engine_height_locked(), g_width, g_height, 0, 0, app->window };
         push_locked(&e);
         pthread_mutex_unlock(&g_lock);
         break;
@@ -289,7 +292,7 @@ static void on_app_cmd(struct android_app* app, int32_t cmd)
         pthread_mutex_lock(&g_lock);
         g_window = NULL;
         LOGI("glfw: window gone");
-        Event t = { EV_WINDOW_TERM, 0, 0, 0, 0, 0, 0 };
+        Event t = { EV_WINDOW_TERM, 0, 0, 0, 0, 0, 0, NULL };
         push_locked(&t);
         pthread_mutex_unlock(&g_lock);
         break;
@@ -1068,6 +1071,8 @@ static void dispatch(const Event* e)
     switch (e->type)
     {
     case EV_WINDOW_INIT:
+        if (g_windowCreated && cb_surface) cb_surface(e->ptr, e->a, e->b);
+        // fall through
     case EV_RESIZE:
         if (e->a != g_reportedWidth || e->b != g_reportedHeight || !g_sizeAnnounced)
         {
@@ -1092,6 +1097,7 @@ static void dispatch(const Event* e)
         g_sizeAnnounced = 0;
         if (g_windowCreated)
         {
+            if (cb_surface) cb_surface(NULL, 0, 0);
             if (cb_size) cb_size(w, 0, 0);
             if (cb_fbsize) cb_fbsize(w, 0, 0);
         }
@@ -1340,6 +1346,20 @@ SETCB(glfwSetKeyCallback, GLFWkeyfun, cb_key)
 SETCB(glfwSetCharCallback, GLFWcharfun, cb_char)
 SETCB(glfwSetCharModsCallback, GLFWcharmodsfun, cb_charmods)
 SETCB(glfwSetDropCallback, GLFWdropfun, cb_drop)
+
+// Current ANativeWindow* and surface lifecycle callback for Waylith.Windowing (1.7.5028+, PortWindowing.dll).
+API void* glfwAndroidGetNativeWindow(void)
+{
+    pthread_mutex_lock(&g_lock);
+    ANativeWindow* w = g_window;
+    pthread_mutex_unlock(&g_lock);
+    return (void*)w;
+}
+
+API void glfwAndroidSetSurfaceCallback(GLFWandroidsurfacefun f)
+{
+    cb_surface = f;
+}
 
 // Events
 API void glfwPollEvents(void) { drain(); }

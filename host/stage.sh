@@ -47,9 +47,11 @@ if [ "$what" = game ] || [ "$what" = build ] || [ "$what" = all ]; then
     cp "$f" build/game/
   done
   cp "$GAME/Assets.zip" "$GAME/Version.txt" "$GAME/RimWorld.runtimeconfig.json" "$GAME/RimWorld.deps.json" build/game/
-  cp -r "$GAME/Data" "$GAME/Rendering" build/game/
+  cp -r "$GAME/Data" build/game/
+  [ -d "$GAME/Rendering" ] && cp -r "$GAME/Rendering" build/game/
   node host/fix-arch.js build/game --prune-native
   [ -f build/PortHooks.dll ] && cp build/PortHooks.dll build/game/
+  [ -f build/PortWindowing.dll ] && cp build/PortWindowing.dll build/game/
   # The phone side of the game (mobile/build.sh; build it again after a new staging, it compiles against build/game).
   [ -f build/PortMobile.dll ] && cp build/PortMobile.dll build/game/
   # RimSort's community load-order rules for the mod page's auto-sort (mobile/ModSort.cs; node host/modrules/build.js refreshes the file).

@@ -155,7 +155,7 @@ internal static class Patch
 		{
 			string file = files[index];
 			string name = Path.GetFileName(file);
-			if (name == "PortHooks.dll")
+			if (name == "PortHooks.dll" || name == "PortWindowing.dll")
 			{
 				continue;
 			}
@@ -315,10 +315,10 @@ internal static class Patch
 				{
 					changes += FlushAfterPatchData(module);
 				}
-				// The runtime fork's own types (WaylithClr.*, referenced as living in System.Runtime) come from PortHooks instead.
+				// The runtime fork's own types (WaylithClr.*, referenced as living in System.Runtime or System.Private.CoreLib) come from PortHooks instead.
 				foreach (TypeReference t in module.GetTypeReferences())
 				{
-					if (t.FullName.StartsWith("WaylithClr.", StringComparison.Ordinal) && t.Scope is AssemblyNameReference scope && scope.Name == "System.Runtime")
+					if (t.FullName.StartsWith("WaylithClr.", StringComparison.Ordinal) && t.Scope is AssemblyNameReference scope && (scope.Name == "System.Runtime" || scope.Name == "System.Private.CoreLib"))
 					{
 						t.Scope = Import(module, resolver, "IsLinux").DeclaringType.Scope;
 						changes++;

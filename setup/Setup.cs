@@ -31,7 +31,7 @@ namespace PortSetup
 		// Never taken from the player's folder: these come with the APK.
 		private static readonly HashSet<string> Ours = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 		{
-			"PortHooks.dll", "PortMobile.dll", "0Harmony.dll", "Mono.Cecil.dll",
+			"PortHooks.dll", "PortMobile.dll", "PortWindowing.dll", "0Harmony.dll", "Mono.Cecil.dll",
 		};
 
 		private static string progressPath;

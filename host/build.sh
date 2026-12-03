@@ -129,7 +129,7 @@ if [ "$PAYLOAD" = port ]; then
   cp "$RT"/* "$P/runtime/"
   [ -f build/runtime/System.Private.CoreLib.dll ] && cp build/runtime/System.Private.CoreLib.dll "$P/runtime/"
   cp "$FORMATTERS" "$P/runtime/"
-  for f in PortHooks.dll PortMobile.dll 0Harmony.dll Mono.Cecil.dll ModRules.txt NotoEmoji.ttf; do cp "build/game/$f" "$P/game/"; done
+  for f in PortHooks.dll PortWindowing.dll PortMobile.dll 0Harmony.dll Mono.Cecil.dll ModRules.txt NotoEmoji.ttf; do [ -f "build/game/$f" ] && cp "build/game/$f" "$P/game/"; done
   cp -r build/workshop/. "$P/game/workshop/"
   printf -- "-NoCrashDialog\n-Verbose\n" > "$P/game/args.txt"
   cp build/setup/PortSetup.dll build/setup/Mono.Cecil.dll build/setup/Mono.Cecil.Rocks.dll "$P/setup/"

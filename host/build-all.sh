@@ -18,6 +18,7 @@ run() {
 run bash patch/build.sh
 run bash hooks/build.sh
 run bash host/stage.sh build
+run bash windowing/build.sh
 run bash mobile/build.sh
 run bash workshop/build.sh
 run bash setup/build.sh

@@ -656,12 +656,43 @@ internal static class StartupHook
 		PortHooks.ShaderSessions.Start(new HarmonyLib.Harmony("port17.shadersessions"));
 		// The chip's name and the native heap figures, which the engine's Linux code reads from places Android has not.
 		PortHooks.HardwareInfo.Start(new HarmonyLib.Harmony("port17.hardwareinfo"));
+		StartWindowingIfPresent();
 		PortHooks.LoadRecovery.Start();
 		// ICU as on the PC unless the host found the system's unusable (host.c system_icu) or runtime.properties says otherwise.
 		bool invariant = AppContext.TryGetSwitch("System.Globalization.Invariant", out bool on) && on;
 		Console.WriteLine("[port17] globalization: " + (invariant ? "invariant (no ICU)" : "ICU, as on the PC (zh-CN October: " + System.Globalization.CultureInfo.GetCultureInfo("zh-CN").DateTimeFormat.GetMonthName(10) + ")"));
 		Console.WriteLine("[port17] startup hook installed (Unity assembly names resolve to UnityStubs)");
 		PortDiag.StartIfRequested();
+	}
+
+	/// <summary>
+	/// 1.7.5028 replaced Brutal.Glfw with Waylith.Windowing: its Android backend expects Ludeon's own Java host,
+	/// whereas the port runs in a NativeActivity backed by libglfw.so. PortWindowing.dll (separate so PortHooks.dll
+	/// stays compatible with older 1.7 builds that have no Waylith.Windowing.dll) installs a Waylith.Windowing
+	/// IPlatform/IWindow over libglfw.so.
+	/// </summary>
+	private static void StartWindowingIfPresent()
+	{
+		try
+		{
+			string dir = AppContext.BaseDirectory;
+			if (!File.Exists(Path.Combine(dir, "Waylith.Windowing.dll")))
+			{
+				return;
+			}
+			string path = Path.Combine(dir, "PortWindowing.dll");
+			if (!File.Exists(path))
+			{
+				Console.WriteLine("[port17] windowing: Waylith.Windowing.dll is here, but PortWindowing.dll is missing");
+				return;
+			}
+			Assembly asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
+			asm.GetType("PortWindowing.Entry").GetMethod("Start").Invoke(null, new object[] { new HarmonyLib.Harmony("port17.windowing") });
+		}
+		catch (Exception e)
+		{
+			Console.WriteLine("[port17] windowing: failed to start: " + e);
+		}
 	}
 
 	/// <summary>

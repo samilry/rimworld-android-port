@@ -101,7 +101,7 @@ internal sealed class InMemoryResolver : DefaultAssemblyResolver
 internal static class ModPrep
 {
 	/// <summary>Bumped whenever what is done to an assembly changes; part of the stamp, so prepared mods are done again.</summary>
-	public const int RulesVersion = 14;
+	public const int RulesVersion = 15;
 
 	public const string StampName = ".port17-prepared";
 
@@ -681,12 +681,51 @@ internal static class ModPrep
 				}
 			}
 		}
+		edits += RedirectWaylithClr(module, label, log);
 		edits += DropAttributesOfMissingTypes(module, label, log);
 		edits += TreatAndroidAsLinux(module, label, log);
 		edits += ReadBackslashesAsSeparators(module, label, log);
 		edits += AdaptChangedSignatures(module, label, log);
 		edits += BridgeChangedOverrides(module, label, log);
 		return edits + PrepareEmbeddedAssemblies(module, resolver, label, result, log);
+	}
+
+	/// <summary>
+	/// A mod built for 1.7 may reference Ludeon's WaylithClr.* types (e.g. Harmony 3.0.4's HarmonyMod.RuntimeIL.dll
+	/// references WaylithClr.MethodBodyTransformer/Clause/View/Builder/Updater in System.Private.CoreLib). The stock
+	/// runtime lacks those types, so GetTypes() on the assembly throws ReflectionTypeLoadException (breaking Melee
+	/// Animation's type scan as well). Point WaylithClr.* references at PortHooks, which provides the stand-ins. v15.
+	/// </summary>
+	private static int RedirectWaylithClr(ModuleDefinition module, string label, Action<string> log)
+	{
+		int edits = 0;
+		AssemblyNameReference portHooks = null;
+		foreach (TypeReference t in module.GetTypeReferences())
+		{
+			if (!t.FullName.StartsWith("WaylithClr.", StringComparison.Ordinal))
+			{
+				continue;
+			}
+			if (t.Scope is AssemblyNameReference scope && (scope.Name == "System.Runtime" || scope.Name == "System.Private.CoreLib" || scope.Name == "mscorlib" || scope.Name == "netstandard"))
+			{
+				if (portHooks == null)
+				{
+					portHooks = module.AssemblyReferences.FirstOrDefault(r => r.Name == "PortHooks");
+					if (portHooks == null)
+					{
+						portHooks = new AssemblyNameReference("PortHooks", new Version(0, 0, 0, 0));
+						module.AssemblyReferences.Add(portHooks);
+					}
+				}
+				t.Scope = portHooks;
+				edits++;
+			}
+		}
+		if (edits > 0)
+		{
+			log(label + ": " + edits + " WaylithClr type references pointed at PortHooks");
+		}
+		return edits;
 	}
 
 	/// <summary>

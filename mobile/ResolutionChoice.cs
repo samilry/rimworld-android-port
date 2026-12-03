@@ -21,6 +21,7 @@ namespace PortMobile
 	internal static class ResolutionChoice
 	{
 		[System.Runtime.InteropServices.DllImport("glfw")] private static extern void glfwAndroidViewSize(out int width, out int height);
+		[System.Runtime.InteropServices.DllImport("glfw")] private static extern void glfwSetWindowSize(IntPtr window, int width, int height);
 
 		private static readonly int[] Heights = { 1080, 720 };
 		private static bool available;
@@ -69,6 +70,13 @@ namespace PortMobile
 				}
 				harmony.Patch(AccessTools.Method(typeof(Dialog_Options), "ResToString", new[] { typeof(int), typeof(int) }), postfix: new HarmonyMethod(typeof(ResolutionChoice), nameof(AfterResToString)));
 				harmony.Patch(AccessTools.Method(typeof(ResolutionUtility), nameof(ResolutionUtility.SafeSetResolution)), prefix: new HarmonyMethod(typeof(ResolutionChoice), nameof(BeforeSet)), postfix: new HarmonyMethod(typeof(ResolutionChoice), nameof(AfterSet)));
+				foreach (MethodInfo raw in typeof(ResolutionUtility).GetMethods(BindingFlags.Public | BindingFlags.Static))
+				{
+					if (raw.Name == nameof(ResolutionUtility.SetResolutionRaw) && raw.GetParameters().Length == 3)
+					{
+						harmony.Patch(raw, postfix: new HarmonyMethod(typeof(ResolutionChoice), nameof(AfterSetRaw)));
+					}
+				}
 				Console.WriteLine("[mobile] resolution: the screen's own, 1080p and 720p offered (" + filters + " filter)");
 				ApplySaved();
 			}
@@ -177,6 +185,19 @@ namespace PortMobile
 		public static void BeforeSet()
 		{
 			heightBefore = Screen.height;
+		}
+
+		/// <summary>
+		/// Postfix of ResolutionUtility.SetResolutionRaw: 1.7.5028's EngineApplication.OnResolutionChanged ignores
+		/// size changes while in DisplayMode.Borderless; on the phone, rendering smaller (1080p, 720p) works in every
+		/// display mode via the GLFW shim's render size.
+		/// </summary>
+		public static void AfterSetRaw(int w, int h)
+		{
+			if (available && w > 0 && h > 0)
+			{
+				glfwSetWindowSize(IntPtr.Zero, w, h);
+			}
 		}
 
 		/// <summary>Postfix of ResolutionUtility.SafeSetResolution: the scale that keeps the interface as large as it was.</summary>
