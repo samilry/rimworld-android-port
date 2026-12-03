@@ -656,6 +656,7 @@ internal static class StartupHook
 		PortHooks.ShaderSessions.Start(new HarmonyLib.Harmony("port17.shadersessions"));
 		// The chip's name and the native heap figures, which the engine's Linux code reads from places Android has not.
 		PortHooks.HardwareInfo.Start(new HarmonyLib.Harmony("port17.hardwareinfo"));
+		PortHooks.FieldInjectionEmulation.Start(new HarmonyLib.Harmony("port17.fieldinjection"));
 		StartWindowingIfPresent();
 		PortHooks.LoadRecovery.Start();
 		// ICU as on the PC unless the host found the system's unusable (host.c system_icu) or runtime.properties says otherwise.
