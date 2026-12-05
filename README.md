@@ -15,28 +15,29 @@ Port17 让 RimWorld 1.7 在安卓手机上运行，电脑版的 mod 不用改就
 
 ## 亮点（实测数字）
 
-- **电脑版 mod 原样可用**：mod 文件一个字节都不改，手机在 mod 第一次加载前自动准备一份副本（ModPrep，规则第 14 版）。负责人自己用 130 多个 mod 的列表在手机上游玩；34 个热门界面 mod 的自动冒烟测试没有发现移植层报错。
-- **在标准运行时上模拟 Ludeon 的运行时分支**：游戏配置里开着 20 个 `WaylithClr.*` 兼容开关（1.7.4995 又加了字段注入两项）。手机上照电脑运行时的实际行为，分别用 CoreLib 补丁、`libcoreclr.so` 的两处二进制补丁、mod 准备规则、Harmony 发射修补和防内联重建来模拟（只有一项没找到可测的差别，未模拟）。
+- **电脑版 mod 原样可用**：mod 文件一个字节都不改，手机在 mod 第一次加载前自动准备一份副本（ModPrep，规则第 16 版）。负责人自己用 130 多个 mod 的列表在手机上游玩；34 个热门界面 mod 的自动冒烟测试没有发现移植层报错。
+- **在标准运行时上模拟 Ludeon 的运行时分支**：游戏配置里开着 20 个 `WaylithClr.*` 兼容开关（1.7.4995 又加了字段注入两项）。手机上照电脑运行时的实际行为，分别用 CoreLib 补丁、`libcoreclr.so` 的两处二进制补丁、mod 准备规则（含基于 `ConditionalWeakTable` 的 `Waylith.Injection` / Prepatcher 字段注入模拟）、Harmony 发射修补和防内联重建来模拟（只有一项没找到可测的差别，未模拟）。
 - **1.7 + CoreCLR 对比早先的 1.6 移植版（Unity + IL2CPP）**：同一个原版百人存档、三倍速、帧率上限 60，31–36 FPS / 339–353 TPS → 57 FPS / 359 TPS；每个 tick 的主线程周期减半，界面每帧的周期少四分之三。
 - **内存**：原版百人场景（进程 PSS + 显存）约 5.4 GB → 2.3 GB；106 个 mod 的场景约 7.4 GB → 4.4 GB。
 - **着色器与电脑一致**：把电脑版用的 Slang 2026.19 编进安卓；372 个着色器的语料里，电脑能编的 371 个在手机上输出逐字节相同的 SPIR-V。
 - **Mali GPU**：不能采样 BC 压缩贴图，先解码兜底，再在手机上转成 ASTC 4×4 并缓存（图集 821 MB，解成 RGBA 要约 3.3 GB）。
 - **安装包不含游戏**：测试者安装包约 55 MB；玩家导入自己的游戏后在手机上现场处理，开发机上从选中游戏压缩包到主菜单 44 秒。
 - **游戏内的创意工坊下载器**：用玩家自己的 Steam 登录，一个 146 个 mod 的合集（2.5 GB）约 17 分钟下载安装完，零失败。
-- **三周多、476 次提交**（2026-10-13 至 11-06），期间跟进了 8 次游戏更新（1.7.4976 → 4998）。本仓库的历史里是其中 300 多次，其余 140 多次只改了不公开的开发记录和测试指南。每天改了什么见[更新日志](CHANGELOG.md)。
+- **485 次提交**（2026-10-13 至 12-05），期间跟进了 11 次游戏更新（1.7.4976 → 1.7.5028 rev893 正式版）。本仓库的历史里是其中 330 多次代码提交（加公开文档共 341 次），其余 150 多次只改了不公开的开发记录和测试指南。每天改了什么见[更新日志](CHANGELOG.md)。
 
 ## 架构
 
 ```mermaid
 flowchart TB
     subgraph APK["APK（不含游戏文件）"]
-        JAVA["Java：MainActivity（NativeActivity）<br/>输入法视图 · 导入/处理/游戏前台服务<br/>崩溃报告 · 文件提供者"]
+        JAVA["Java：MainActivity（NativeActivity）<br/>输入法视图 · 导入/处理/游戏前台服务<br/>崩溃报告 · 文件提供者 · 兜底工具入口"]
         HOST["libporthost.so：host.c<br/>启动 .NET 10 CoreCLR"]
         CLR[".NET 10 CoreCLR（android-arm64）<br/>补过的 CoreLib · libcoreclr 两处补丁"]
         NATIVE["原生库<br/>GLFW 垫片 · Vulkan 拦截层 · waylithaudio（miniaudio）<br/>Slang 2026.19 · VMA · ImGui/FreeType · KTX · astcenc"]
     end
     subgraph PORT["移植层（托管）"]
-        HOOKS["PortHooks.dll：启动钩子<br/>程序集解析 · ModPrep · HarmonyCompat · 贴图"]
+        HOOKS["PortHooks.dll：启动钩子<br/>程序集解析 · ModPrep · 字段注入模拟 · HarmonyCompat · 贴图"]
+        WIN["PortWindowing.dll：窗口层适配（1.7.5028+）<br/>桥接 Waylith.Windowing 到 GLFW 垫片"]
         MOBILE["PortMobile.dll：主菜单时加载<br/>触控 · 界面适配 · 按键盘 · 运行记录 · 测试代理"]
         WS["PortWorkshop.dll<br/>创意工坊下载器"]
         SETUP["PortSetup.dll<br/>处理玩家导入的游戏"]
@@ -48,6 +49,7 @@ flowchart TB
     end
     JAVA --> HOST --> CLR --> HOOKS --> ASM
     ASM --> ENGINE --> NATIVE
+    HOOKS -.->|5028+| WIN --> NATIVE
     ASM -->|主菜单| MOBILE --> WS
     HOOKS -->|准备| MODS
     SETUP -->|改写| ASM
@@ -58,17 +60,18 @@ flowchart TB
 
 | 文件夹 | 内容 |
 |---|---|
-| `hooks/` | PortHooks.dll，CoreCLR 的启动钩子，在游戏 `Main` 之前运行：Unity 程序集名的解析、mod 准备的入口、Harmony 发射前的栈修补、贴图（BC 解码、ASTC）、显存预算、字体、缺失程序集替身、启动监视 |
-| `mobile/` | PortMobile.dll，手机层，主菜单出现时加载：触控手势、点按辅助、列表滑动、窗口适配、按键盘与鼠标键、挖孔避让、帧率与调度、内存整理、运行记录、测试代理、mod 导入与排序 |
+| `hooks/` | PortHooks.dll，CoreCLR 的启动钩子，在游戏 `Main` 之前运行：Unity 程序集名的解析、mod 准备的入口、`Waylith.Injection` / Prepatcher 字段注入模拟、Harmony 发射前的栈修补、贴图（BC 解码、ASTC）、显存预算、字体、缺失程序集替身、启动监视 |
+| `windowing/` | PortWindowing.dll，1.7.5028+ `Waylith.Windowing` 窗口与表面生命周期适配层（按需加载，桥接到 `libglfw.so` 与触控层） |
+| `mobile/` | PortMobile.dll，手机层，主菜单出现时加载：触控手势、点按辅助、列表滑动、窗口适配、按键盘与鼠标键、挖孔避让、帧率与调度、内存整理、运行记录、测试代理、mod 导入与排序、移植工具入口 |
 | `workshop/` | PortWorkshop.dll，游戏内的 Steam 创意工坊下载器（基于 SteamKit2），在单独的加载上下文里运行 |
 | `patch/` | patch.dll，电脑端的 Cecil 改写器（平台检查、Harmony 的 bionic 适配、CoreLib 补丁、类型转发程序集、引用检查）；`ModPrep.cs` 是 mod 准备规则，和 PortHooks 共用一份源码 |
 | `setup/` | PortSetup.dll，在手机上处理玩家导入的游戏副本（单独进程） |
-| `host/` | 安卓宿主：`host.c`、Java 层、GLFW 垫片、Vulkan 拦截层、桩库；构建和推送脚本；MCP 驱动和测量脚本；第三方许可（`host/licenses/`） |
+| `host/` | 安卓宿主：`host.c`、Java 层（含静态快捷方式、矢量图标与兜底工具入口）、GLFW 垫片、Vulkan 拦截层、桩库；构建和推送脚本；MCP 驱动和测量脚本；第三方许可（`host/licenses/`） |
 | `native/` | 引擎原生库的安卓构建：waylithaudio（miniaudio）、Slang 构建脚本和补丁、ImGui 扁平 C 接口生成器和补丁、VMA、KTX、astcenc、MonoMod 在 bionic 上的辅助库 |
 
 ## 玩家怎么用
 
-1. 拥有 RimWorld 正版（Steam）。移植需要 1.7（写这份文档时它是 Steam 上的 "unstable" 测试分支）；1.6 的游戏文件夹导入不了。
+1. 拥有 RimWorld 正版（Steam）。移植需要 1.7（已同步 1.7.5028 rev893 正式版，1.7.4982 起的旧测试版也能用）；1.6 的游戏文件夹导入不了。
 2. 把自己电脑上的游戏文件夹（或打成的 zip）拷到手机上。
 3. 安装测试者安装包。第一次启动时选中这个 zip 或文件夹：应用把它复制进自己的目录，在手机上处理（开发机上约 8 秒），然后进入主菜单。自己拥有的 DLC 一起导入。
 4. mod：在 Mod 页用“导入Mod…”导入电脑上的 mod 文件夹或 zip，或者在游戏内的创意工坊窗口用自己的 Steam 账号下载。
@@ -80,7 +83,7 @@ flowchart TB
 完整步骤见 [BUILDING.md](BUILDING.md)。在 Windows 的 Git Bash 里：
 
 1. `host/fetch-deps.sh` 按构建用的版本从官方来源下载并校验全部依赖：Android NDK r23b（Slang 用 r27c）、SDK build-tools 34 和 platform android-34、Temurin JDK 11、.NET 10.0.12 的安卓运行时包和 crossgen2、Roslyn、Mono.Cecil、ILSpy 命令行、工坊下载器的 NuGet 库、各原生库的上游源码和 Slang 2026.19。
-2. `host/build-all.sh` 依次编 patch.dll、PortHooks、准备 `build/game`、PortMobile、PortWorkshop、PortSetup、CoreLib、原生库，最后打出 `build/port17-tester.apk`（不含游戏文件）。
+2. `host/build-all.sh` 依次编 patch.dll、PortHooks、准备 `build/game`、PortWindowing、PortMobile、PortWorkshop、PortSetup、CoreLib、原生库，最后打出 `build/port17-tester.apk`（不含游戏文件）。
 
 另需自己的 RimWorld 1.7、创意工坊里 Harmony mod 的 `0Harmony.dll`，以及 Git for Windows、Node.js、.NET 8 运行时，编 Slang 用的 Visual Studio 2022 和 Python 3。用同一版本的游戏，构建出的程序集和原生库与开发机上的逐字节相同（Slang 的库例外：它们记着自己构建目录的路径）。开发时也可以用 `host/build.sh` 打宿主 APK，再用 `host/stage.sh` 经 adb 把运行时和自己的游戏推到自己的手机上。
 
@@ -136,28 +139,29 @@ Technical write-up: [docs/TECHNICAL.md](docs/TECHNICAL.md) (Chinese) · summary 
 
 ## Highlights (measured)
 
-- **PC mods work unchanged.** Mod files are never edited; the phone prepares its own copy before a mod's first assembly loads (ModPrep, rules version 14). The owner plays on the phone with a list of 130+ mods; an automated smoke test of 34 popular interface mods found no errors from the port.
-- **Ludeon's runtime switches, emulated on the stock runtime.** The game's runtimeconfig turns on 20 `WaylithClr.*` compatibility switches (two more for field injection since 1.7.4995). Following what the PC's runtime actually does, the phone reproduces them with a patched CoreLib, two binary patches in `libcoreclr.so`, mod-preparation rules, repairs to Harmony's emitted code and a guard against inlining (one switch showed no measurable difference and is not emulated).
+- **PC mods work unchanged.** Mod files are never edited; the phone prepares its own copy before a mod's first assembly loads (ModPrep, rules version 16). The owner plays on the phone with a list of 130+ mods; an automated smoke test of 34 popular interface mods found no errors from the port.
+- **Ludeon's runtime switches, emulated on the stock runtime.** The game's runtimeconfig turns on 20 `WaylithClr.*` compatibility switches (two more for field injection since 1.7.4995). Following what the PC's runtime actually does, the phone reproduces them with a patched CoreLib, two binary patches in `libcoreclr.so`, mod-preparation rules (including `ConditionalWeakTable`-backed `Waylith.Injection` / Prepatcher field injection emulation), repairs to Harmony's emitted code and a guard against inlining (one switch showed no measurable difference and is not emulated).
 - **1.7 on CoreCLR vs. the earlier 1.6 port (Unity + IL2CPP)**, same vanilla 100-colonist save at 3× speed with a 60 FPS cap: 31–36 FPS / 339–353 TPS → 57 FPS / 359 TPS; main-thread cycles per tick halved, interface cycles per frame down by three quarters.
 - **Memory**: vanilla 100-colonist scene (process PSS + GPU memory) ≈5.4 GB → 2.3 GB; a 106-mod scene ≈7.4 GB → 4.4 GB.
 - **Shaders identical to the PC**: the PC's own shader compiler, Slang 2026.19, built for Android; all 371 shaders the PC compiles from a 372-shader corpus give byte-identical SPIR-V on the phone.
 - **Mali GPUs** cannot sample BC textures: BC is decoded as a fallback, then re-encoded to ASTC 4×4 on the phone and cached (atlases 821 MB instead of ≈3.3 GB as RGBA).
 - **No game files in the APK**: the tester APK is ≈55 MB; players import their own copy, which is prepared on the phone: 44 s from picking the game's zip to the main menu on the development phone.
 - **In-game Steam Workshop downloader**: with the player's own Steam login, a 146-mod collection (2.5 GB) was downloaded and installed in about 17 minutes without a failure.
-- **A little over three weeks, 476 commits** (2026-10-13 to 11-06), following 8 game updates (1.7.4976 → 4998). 300+ of them are this repository's history; the other 140+ only updated the private development log and tester guides. What changed each day is in the [changelog](CHANGELOG.en.md).
+- **485 commits** (2026-10-13 to 12-05), following 11 game updates (1.7.4976 → 1.7.5028 rev893 official release). 330+ code commits (341 total with public docs) are this repository's history; the other 150+ only updated the private development log and tester guides. What changed each day is in the [changelog](CHANGELOG.en.md).
 
 ## Architecture
 
 ```mermaid
 flowchart TB
     subgraph APK["APK (no game files)"]
-        JAVA["Java: MainActivity (NativeActivity)<br/>IME view · import/setup/game services<br/>crash reports · files provider"]
+        JAVA["Java: MainActivity (NativeActivity)<br/>IME view · import/setup/game services<br/>crash reports · files provider · fallback tools"]
         HOST["libporthost.so: host.c<br/>starts .NET 10 CoreCLR"]
         CLR[".NET 10 CoreCLR (android-arm64)<br/>patched CoreLib · two libcoreclr patches"]
         NATIVE["native libraries<br/>GLFW shim · Vulkan interposer · waylithaudio (miniaudio)<br/>Slang 2026.19 · VMA · ImGui/FreeType · KTX · astcenc"]
     end
     subgraph PORT["port layer (managed)"]
-        HOOKS["PortHooks.dll: startup hook<br/>assembly binding · ModPrep · HarmonyCompat · textures"]
+        HOOKS["PortHooks.dll: startup hook<br/>assembly binding · ModPrep · field injection · HarmonyCompat · textures"]
+        WIN["PortWindowing.dll: windowing adapter (1.7.5028+)<br/>bridges Waylith.Windowing to the GLFW shim"]
         MOBILE["PortMobile.dll: loaded at the main menu<br/>touch · UI fitting · key wheel · run record · test agent"]
         WS["PortWorkshop.dll<br/>Workshop downloader"]
         SETUP["PortSetup.dll<br/>prepares the imported game"]
@@ -169,6 +173,7 @@ flowchart TB
     end
     JAVA --> HOST --> CLR --> HOOKS --> ASM
     ASM --> ENGINE --> NATIVE
+    HOOKS -.->|5028+| WIN --> NATIVE
     ASM -->|main menu| MOBILE --> WS
     HOOKS -->|prepares| MODS
     SETUP -->|rewrites| ASM
@@ -179,17 +184,18 @@ flowchart TB
 
 | Folder | Contents |
 |---|---|
-| `hooks/` | PortHooks.dll, the CoreCLR startup hook that runs before the game's `Main`: resolving Unity assembly names, the entry to mod preparation, stack repair before Harmony emits code, textures (BC decoding, ASTC), the GPU memory budget, fonts, stand-ins for missing assemblies, a start-up watchdog |
-| `mobile/` | PortMobile.dll, the phone layer, loaded when the main menu appears: touch gestures, tap assist, list swiping, window fitting, key wheel and mouse buttons, camera-cutout avoidance, frame pacing and scheduling, memory trimming, the run record, the test agent, mod import and sorting |
+| `hooks/` | PortHooks.dll, the CoreCLR startup hook that runs before the game's `Main`: resolving Unity assembly names, the entry to mod preparation, `Waylith.Injection` / Prepatcher field injection emulation, stack repair before Harmony emits code, textures (BC decoding, ASTC), the GPU memory budget, fonts, stand-ins for missing assemblies, a start-up watchdog |
+| `windowing/` | PortWindowing.dll, the 1.7.5028+ `Waylith.Windowing` window and surface lifecycle adapter (loaded on demand, bridging to `libglfw.so` and the touch layer) |
+| `mobile/` | PortMobile.dll, the phone layer, loaded when the main menu appears: touch gestures, tap assist, list swiping, window fitting, key wheel and mouse buttons, camera-cutout avoidance, frame pacing and scheduling, memory trimming, the run record, the test agent, mod import and sorting, in-game port tools |
 | `workshop/` | PortWorkshop.dll, the in-game Steam Workshop downloader (on SteamKit2), loaded into a load context of its own |
 | `patch/` | patch.dll, the PC-side Cecil rewriter (platform checks, Harmony on bionic, the CoreLib patch, type-forwarding facades, reference checks); `ModPrep.cs` holds the mod-preparation rules, one source shared with PortHooks |
 | `setup/` | PortSetup.dll, which prepares the player's imported game on the phone (in a process of its own) |
-| `host/` | the Android host: `host.c`, the Java side, the GLFW shim, the Vulkan interposer, stub libraries; build and staging scripts; the MCP driver and measuring scripts; third-party licenses (`host/licenses/`) |
+| `host/` | the Android host: `host.c`, the Java side (including static shortcuts, vector icons and fallback tool entry points), the GLFW shim, the Vulkan interposer, stub libraries; build and staging scripts; the MCP driver and measuring scripts; third-party licenses (`host/licenses/`) |
 | `native/` | Android builds of the engine's native libraries: waylithaudio (miniaudio), the Slang build script and patch, the ImGui flat C API generator and patches, VMA, KTX, astcenc, MonoMod's helpers for bionic |
 
 ## How a player uses it
 
-1. Own RimWorld on Steam. The port needs 1.7 (at the time of writing, Steam's "unstable" beta branch); a 1.6 game folder is not accepted.
+1. Own RimWorld on Steam. The port needs 1.7 (synced to the 1.7.5028 rev893 official release; older 1.7 beta builds from 1.7.4982 on also work); a 1.6 game folder is not accepted.
 2. Copy your game folder (or a zip of it) from your PC to the phone.
 3. Install the tester APK. On the first start, pick that zip or folder: the app copies it into its own storage, prepares it on the phone (about 8 s on the development phone) and opens the main menu. The DLCs you own come along.
 4. Mods: import PC mod folders or zips with "Import mods..." on the mod page, or download them in the in-game Workshop window with your own Steam account.
@@ -201,7 +207,7 @@ Requirements: 64-bit ARM (arm64-v8a), Android 8.0 or later, a Vulkan GPU (Adreno
 The full procedure is in [BUILDING.md](BUILDING.md). In Git Bash on Windows:
 
 1. `host/fetch-deps.sh` downloads every dependency at the version the build uses, from its original publisher, and checks it: the Android NDK r23b (r27c for Slang), SDK build-tools 34 and platform android-34, the Temurin JDK 11, the .NET 10.0.12 Android runtime pack and crossgen2, Roslyn, Mono.Cecil, ILSpy's command line, the Workshop downloader's NuGet libraries, the upstream sources of the native libraries and Slang 2026.19.
-2. `host/build-all.sh` builds patch.dll, PortHooks, the staged `build/game`, PortMobile, PortWorkshop, PortSetup, the CoreLib and the native libraries, and finally `build/port17-tester.apk` (no game files).
+2. `host/build-all.sh` builds patch.dll, PortHooks, the staged `build/game`, PortWindowing, PortMobile, PortWorkshop, PortSetup, the CoreLib and the native libraries, and finally `build/port17-tester.apk` (no game files).
 
 You also need your own RimWorld 1.7, the Harmony mod's `0Harmony.dll` from the Workshop, and Git for Windows, Node.js, the .NET 8 runtime, and for Slang's build Visual Studio 2022 and Python 3. With the same game version, the assemblies and native libraries come out byte for byte as on the development machine (except Slang's libraries, which record the path of their build folder). For development, `host/build.sh` makes the host APK and `host/stage.sh` pushes the runtime and your own game to your own phone over adb.
 

@@ -6,8 +6,57 @@
 
 - 每天一节。“当天的提交”链接到 GitHub 上那一天的全部提交；每天结束时的代码打了标签 `vYYYY.MM.DD`，[Releases](https://github.com/samilry/rimworld-android-port/releases) 页面里每天有一条。
 - **测试者包**指不含游戏文件的安装包，玩家用的时候导入自己的正版游戏。本仓库不提供安装包，可以按 [BUILDING.md](BUILDING.md) 自己编译。
-- **游戏版本**指 RimWorld 1.7 在 Steam 测试分支（unstable）上的构建号，例如 1.7.4995。
-- 10-17、10-18、10-31、11-01、11-05 这五天没有提交。
+- **游戏版本**指 RimWorld 1.7 的构建号（2026-12-05 起已同步 1.7 正式版 1.7.5028 rev893；此前为 Steam 的 unstable 测试分支）。
+- 10-17、10-18、10-31、11-01、11-05 没有提交；11-06 之后在 11-09、12-03、12-05 三天有提交。
+
+## 2026-12-05：同步 1.7 正式版（1.7.5028 rev893），解决澎湃 4 / 鸿蒙无法长按桌面图标导出与重导
+
+游戏版本 1.7.5028 rev893 正式版（1.7.4982 起的旧版本也能用）· [当天的提交](https://github.com/samilry/rimworld-android-port/compare/v2026.12.03...v2026.12.05) · [当天结束时的代码](https://github.com/samilry/rimworld-android-port/tree/v2026.12.05)
+
+**同步 1.7 正式版（1.7.5028 rev893）**
+- 与 1.7.5028 rev48 相比，正式版更新了核心程序集、`Assets.zip`、`RimWorld.deps.json`，并补齐了 Core、Royalty、Ideology、Biotech、Anomaly、Odyssey 全部 6 个官方内容包的 127 份多语言包（含官方 1.7 简体中文）。
+- 兼容性核对：全部 3,324 项原生 P/Invoke、`WaylithClr` 成员、`Waylith.Windowing` 接口和游戏程序集签名都没有破坏性变动，移植层不需要改源码；`PortHooks.dll` 和 `PortMobile.dll` 对 1.7.4982～1.7.5028 全部 10 个版本兼容性检查 0 缺失。
+- 验证：并排测试包（142 个 mod，含新版 VEF 与 Harmony 3.0.4）在 250×250 地图上稳定 61 FPS / 59–60 TPS，官方 1.7 简体中文与触控界面正常，移植层 0 报错；主安装 61.3 s 进主菜单，0 ERROR / 0 CRIT。
+
+**修复与新增（澎湃 4 / 鸿蒙桌面长按兼容与多入口兜底）**
+- 部分澎湃 OS 4 与鸿蒙手机无法通过长按桌面图标使用「导出日志」「重新导入游戏」或「存档和 Mod」：此前只在运行时动态注册了无图标的 `ShortcutInfo`（既无静态 `res/xml/shortcuts.xml` 也无 `setIcon`），部分桌面会将其过滤；鸿蒙 NEXT（卓易通）与部分桌面模式则直接屏蔽应用图标长按菜单。
+- **修复原生快捷方式**：新增静态配置 `host/res/xml/shortcuts.xml`（测试者包为 `host/res-tester/xml/shortcuts.xml`）和三枚内置矢量图标（`ic_shortcut_export`、`ic_shortcut_reimport`、`ic_shortcut_files`），构建脚本接入 `aapt2 compile`。静态条目采用 `static-export-logs` / `static-reimport-game` 标识，避免覆盖升级旧版时与原有动态 ID 冲突而被系统丢弃；启动时自动去重并为剩余动态项配矢量图标，首次导入成功后立即刷新。
+- **游戏内直达入口**：在「选项 → 界面」底部新增紧凑按钮行「移植工具」：【导出日志】【重新导入游戏（仅测试者包）】【存档和 Mod】【桌面图标…】（通过 `ShortcutManager.requestPinShortcut` 固定独立桌面图标）；版本提示弹窗也增加直达【重新导入游戏】按钮。新增的五个原生导出在旧版 APK 上会捕获 `EntryPointNotFoundException` 并友好提示，不崩溃。
+- **启动期、崩溃期与系统设置兜底**：加载期间通过非聚焦 `PopupWindow`（避开 `NativeActivity` 接管窗口表面与输入队列导致 `addContentView` 不可见的问题）在左下角（距左 48 dp 避开挖孔）显示半透明「工具」浮窗，进入主菜单后自动隐藏；异常退出弹窗与新版游戏提示弹窗增加【重新导入游戏】按钮；新增 `PortToolsActivity` 并注册 `APPLICATION_PREFERENCES`，在手机「系统设置 → 应用管理 → Port17 → 应用内其他设置」中无需启动游戏即可打开工具菜单。
+- **通知栏直达按钮**：游戏运行前台通知栏增加【导出日志】与【重新导入游戏（测试者包）】操作按钮，导入过程通知栏增加【导出日志】按钮。
+- 验证：并排测试包覆盖安装后 `ShortcutService` 0 冲突即刻发布带矢量图标的静态快捷方式，上述全部入口（系统设置直达、启动浮窗点击与进主菜单自动消失、通知栏操作按钮、游戏内按钮点击导出日志到 `Download/Port17`）均真机验证通过；主安装更新后 46 s 进主菜单，0 ERROR / 0 CRIT。
+
+## 2026-12-03：适配 1.7.5028（Waylith.Windowing 窗口层）与 Harmony 3.0.4，在标准运行时上实现字段注入模拟
+
+游戏版本 1.7.5028 rev48（1.7.4982 起的旧版本也能用）· [当天的提交](https://github.com/samilry/rimworld-android-port/compare/v2026.11.09...v2026.12.03) · [当天结束时的代码](https://github.com/samilry/rimworld-android-port/tree/v2026.12.03)
+
+**适配 1.7.5028 与 Harmony 3.0.4**
+- 1.7.5028 移除了 `Brutal.Glfw.dll`，改用托管程序集 `Waylith.Windowing.dll` 统一管理窗口、输入与渲染表面生命周期；同时移除了 `Rendering/` 目录与 `ResolutionUtility.ResolveUIScale`，无边框全屏模式下 `EngineApplication.OnResolutionChanged` 会忽略分辨率切换。
+- 新增独立桥接程序集 `windowing/PortWindowing.cs`（`PortWindowing.dll`，约 40 KB），仅在游戏目录存在 `Waylith.Windowing.dll` 时由 `PortHooks` 按需加载（保持 `PortHooks.dll` 对 1.7.4982～1.7.5005 零新增依赖）。前缀拦截 `WindowingPlatform.Run`（`Headless`/`Offscreen` 放行），完整实现 `IPlatform`、`IWindow`、`IMonitor`、剪贴板、键盘/文本输入与光标接口并桥接到现有 `libglfw.so` 触控层；在 `host/glfw/glfw_android.c` 中补充表面回调与 `ANativeWindow*` 透传，走 5028 原生的 `DetachSurface` / `AttachSurface` 切后台恢复路径。
+- `mobile/ResolutionChoice.cs` 在 `ResolutionUtility.SetResolutionRaw` 后直接调 `glfwSetWindowSize`，恢复 1080p / 720p 等渲染分辨率切换。
+- 兼容新版工坊 Harmony 3.0.4：其新增的 `HarmonyMod.RuntimeIL.dll` 直接引用 `System.Private.CoreLib` 里的 `WaylithClr.*` 类型及 `MethodBodyUpdater.PrepareMethodBody`。在 `hooks/WaylithClr.cs` 补齐 `PrepareMethodBody` 替身，并在 `patch/ModPrep.cs` 新增 `RedirectWaylithClr` 规则（ModPrep 升级至 v15）。
+- 验证：并排测试包（131 个 mod）74.8 s 到主菜单，切后台返回 147 ms 重建交换链，`-quicktest` 进 250×250 地图 59.9 FPS / 59–60 TPS，0 ERROR / 0 CRIT。
+
+**新增：在标准 CoreCLR 上实现字段注入模拟（修复新版 VEF 读图失败）**
+- 新版 Vanilla Expanded Framework（VEF）移除了旧的 `0PrepatcherAPI.dll`，改用 RimWorld 1.7 内置的 `Waylith.Injection` / `PrepatcherCompat` 声明 5 个注入字段。标准 CoreCLR 没有 Ludeon 的 `WaylithClr.FieldInjection`，此前按“功能关闭”处理时，无方法体的 `static extern ref` 访问器会在读档和每帧 `OnGUI` 抛出 `BadImageFormatException`，中断 `Map.FinalizeLoading()` 导致读图失败。
+- 无需改动 `libcoreclr.so`，改用预处理 IL 重写加托管弱表槽通用模拟（不限于 VEF）：
+  - `patch/ModPrep.cs`（规则升级至 v16，`EmulateInjectedFields`）：扫描静态类上标注 `[Waylith.Injection.InjectedField]` / `[Prepatcher.PrepatcherField]` 的静态方法（含 `static extern` 无体方法、`[DefaultValue]`、`[ValueInitializer]`、`[InjectComponent]`、基类参数/派生返回初始化器桥接、泛型目标类）以及 C# 14 扩展属性，在 `.cctor` 初始化槽字段并静态重写访问器 IL，附带标记保证重复预处理幂等。
+  - `hooks/FieldInjection.cs`：提供 `InjectedFieldSlot<TTarget, TField>`（内部用 `ConditionalWeakTable<object, InjectedFieldBox<TField>>` 存放每实例装箱槽，随目标对象 GC 回收并支持真 `ref TField` 返回，空目标按 `ldfld` 语义抛 `NullReferenceException`）；通过纯反射动态拦截 `Waylith.Injection.InjectionProcessor.Process` 校验已模拟字段、为 `[InjectComponent]` 挂接组件初始化钩子并抑制关闭报错。
+- 验证：PC 单元测试覆盖全部 7 类模式通过；`PortHooks.dll` 对 1.7.4976～1.7.5028 共 13 个版本 `RefCheck`/`NameCheck` 0 缺失；并排测试包（142 个 mod，含新版 VEF 与 Harmony 3.0.4）成功模拟 5 个注入字段，进 250×250 地图 60 FPS / 60 TPS、0 ERROR / 0 CRIT。
+
+## 2026-11-09：适配 1.7.5000，跨帧复用的描述符集标记贴图仍在用
+
+游戏版本 1.7.5000（1.7.4982 起的旧版本也能用）· [当天的提交](https://github.com/samilry/rimworld-android-port/compare/v2026.11.06...v2026.11.09) · [当天结束时的代码](https://github.com/samilry/rimworld-android-port/tree/v2026.11.09)
+
+**适配 1.7.5000**
+- Prepatcher 兼容层新增调用 `WaylithClr.GetDefinitionHandle(MethodBase)`（按元数据令牌取方法定义句柄），在 `hooks/WaylithClr.cs` 里通过 `ResolveMethodDef` 补齐替身。5000 其余变动（ImGui `PushGroup` 同步收紧点击裁剪、滚轮不再先跑 layout、HZB 剔除与引擎内部方法体改写接口）移植层无需变动。
+- 验证：并排测试包（131 个 mod）导入 5000，84 s 到主菜单，主菜单列表滑动、地图选人与检视面板子标签、开关性能分析器三倍速 360 TPS 均 0 报错。
+
+**修复**
+- 长时间游玩或在显存紧张时，屏幕上一直画着的贴图反复被卸载又立刻读回：一份 8.6 小时的日志里冷贴图回收放掉了 20,409 张、又读回 19,554 张（主线程耗时 130 s），镜头静止时每 10 秒仍有 1–13 张贴图反复读回。
+  - 原因：`MeshBatchRenderer` 跨帧复用的持久材质描述符集（`materialSetCache`）和实例化绘制集（`cachedInstancedMaterialSet`）再次取出时不调 `MarkUsed`，导致屏幕上一直在画的贴图使用帧号停在建集那一帧，被 `ColdTextures`（10 分钟）和手机显存紧张时的 LRU 误当成闲置贴图放掉，下一帧再画又被迫读回。
+  - 修法（`mobile/KeptSetUse.cs`）：在两个取集方法的后缀里把 16 个资源槽的贴图标记为仍在用；按绑定 ID 错开每 16 帧查一次（472 个集里每帧查 29 个，每个约 266 ns，合计约 8–10 µs，避免每帧全扫约 140 µs）。仅在 1.7.4998 起开启（4998 起引擎驻留排序对使用序号先抄快照，避免老版本排序读活序号触发比较器异常）；可用 `mobile.txt` 的 `markKeptSets=0` 关闭。
+  - 验证：测试包在快速测试地图暂停两分钟后触发回收，修复前 20 秒内读回 64 张，修复后读回 0 张。
 
 ## 2026-11-06：装了 Nivarian Race 时的闪退：修好了 WhiteFallback 异常，GPU 设备丢失很可能也一起好了
 

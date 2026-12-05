@@ -6,8 +6,57 @@ This file lists what changed in Port17 each day, newest first. It is a shorter E
 
 - Each day has its own section. "Commits" links to all of that day's commits on GitHub. The code as it stood at the end of each day is tagged `vYYYY.MM.DD`, and each day has an entry on the [Releases](https://github.com/samilry/rimworld-android-port/releases) page.
 - The **tester APK** has no game files in it; players import their own copy of the game. This repository does not ship APKs: build one yourself with [BUILDING.md](BUILDING.md).
-- **Game versions** are build numbers of RimWorld 1.7 on Steam's unstable branch, for example 1.7.4995.
-- There were no commits on 10-17, 10-18, 10-31, 11-01 and 11-05.
+- **Game versions** are build numbers of RimWorld 1.7 (synced to the 1.7 official release 1.7.5028 rev893 on 2026-12-05; earlier entries track Steam's unstable branch).
+- There were no commits on 10-17, 10-18, 10-31, 11-01 and 11-05; after 11-06, commits were made on 11-09, 12-03 and 12-05.
+
+## 2026-12-05: RimWorld 1.7 official release (1.7.5028 rev893), launcher shortcuts and fallback tools for HyperOS 4 and HarmonyOS
+
+Game 1.7.5028 rev893 official release (older builds from 1.7.4982 on also work) · [Commits](https://github.com/samilry/rimworld-android-port/compare/v2026.12.03...v2026.12.05) · [Code at the end of the day](https://github.com/samilry/rimworld-android-port/tree/v2026.12.05)
+
+**RimWorld 1.7 official release (1.7.5028 rev893)**
+- Compared with 1.7.5028 rev48, the official release updates the core assemblies, `Assets.zip`, `RimWorld.deps.json`, and 127 official language packs across all six content packs (Core, Royalty, Ideology, Biotech, Anomaly and Odyssey, including official 1.7 Simplified Chinese).
+- Compatibility check: all 3,324 native P/Invokes, `WaylithClr` members, `Waylith.Windowing` interfaces and game assembly signatures had no breaking changes, so no port code changes were needed; `PortHooks.dll` and `PortMobile.dll` pass `RefCheck` / `NameCheck` with 0 missing across all 10 kept builds from 1.7.4982 to 1.7.5028.
+- Checked on the side-by-side test package (142 mods, including updated VEF and Harmony 3.0.4): steady 61 FPS / 59–60 TPS on a 250×250 map, official 1.7 Chinese and touch UI working, 0 port errors; main install 61.3 s to the main menu, 0 ERROR / 0 CRIT.
+
+**Fixed and added (HyperOS 4 / HarmonyOS shortcuts and fallback tools)**
+- Some HyperOS 4 and HarmonyOS phones could not use "Export logs", "Re-import game" or "Saves & Mods" by long-pressing the launcher icon: previously the app registered only dynamic `ShortcutInfo` entries without icons or static `res/xml/shortcuts.xml` declarations, which some launchers ignore, while HarmonyOS NEXT (DroidTong) and some desktop modes block app-icon shortcut menus altogether.
+- **Native shortcuts fixed**: added static `host/res/xml/shortcuts.xml` (`host/res-tester/xml/shortcuts.xml` for the tester APK) and three bundled vector drawables (`ic_shortcut_export`, `ic_shortcut_reimport`, `ic_shortcut_files`), compiled with `aapt2 compile` in `host/build.sh`. Static entries use `static-export-logs` / `static-reimport-game` IDs so upgrading over an older APK never collides with legacy dynamic IDs; remaining dynamic entries are deduplicated at launch, carry vector icons, and refresh right after first import.
+- **In-game entry points**: added a compact "Port tools" row at the bottom of Options → Interface ("Export logs", "Reimport game" on tester builds, "Saves & Mods", and "Shortcuts…" to pin standalone desktop icons via `ShortcutManager.requestPinShortcut`), plus a direct "Reimport game" button on the main-menu version notice dialog. The five new native exports catch `EntryPointNotFoundException` on older APKs without crashing.
+- **Boot-time, crash-time and system-settings fallbacks**: during loading, a non-focusable `PopupWindow` (avoiding `NativeActivity`'s `takeSurface`/`takeInputQueue` hiding `addContentView`) shows a subtle bottom-left "Tools" pill clear of the camera cutout, which hides automatically once the main menu opens; crash and newer-game dialogs now include a "Reimport game" button; `PortToolsActivity` registers `APPLICATION_PREFERENCES` so Android System Settings → App Info → Additional settings opens the tools dialog without launching the game.
+- **Notification actions**: the ongoing `GameService` notification adds "Export logs" and (on tester builds) "Reimport game" action buttons, and `ImportService` adds "Export logs".
+- Checked on real hardware: after upgrading over an older install, `ShortcutService` publishes the static vector-icon shortcut with 0 conflicts; all fallback entry points (System Settings dialog, boot-time corner pill tap and auto-hide at main menu, notification actions, in-game Options → Interface exporting a log zip to `Download/Port17`) were verified; main install boots in 46 s with 0 ERROR / 0 CRIT.
+
+## 2026-12-03: RimWorld 1.7.5028 (Waylith.Windowing) and Harmony 3.0.4, field injection emulation on stock CoreCLR
+
+Game 1.7.5028 rev48 (older builds from 1.7.4982 on also work) · [Commits](https://github.com/samilry/rimworld-android-port/compare/v2026.11.09...v2026.12.03) · [Code at the end of the day](https://github.com/samilry/rimworld-android-port/tree/v2026.12.03)
+
+**RimWorld 1.7.5028 and Harmony 3.0.4**
+- Build 1.7.5028 removed `Brutal.Glfw.dll` in favour of a 2.78 MB managed `Waylith.Windowing.dll` handling windows, input and surface recreation; `Rendering/` and `ResolutionUtility.ResolveUIScale` were removed, and `EngineApplication.OnResolutionChanged` ignores resolution changes in borderless mode.
+- Added a separate host adapter `windowing/PortWindowing.cs` (`PortWindowing.dll`, ~40 KB), loaded on demand by `PortHooks` only when `Waylith.Windowing.dll` is present (keeping zero new dependencies on 1.7.4982–1.7.5005). A prefix on `WindowingPlatform.Run` (letting `Headless`/`Offscreen` pass) bridges `IPlatform`, `IWindow`, `IMonitor`, clipboard, keyboard/text input and cursors to the existing `libglfw.so` touch layer, with `ANativeWindow*` and surface callbacks in `host/glfw/glfw_android.c` driving 5028's native `DetachSurface`/`AttachSurface` resume path.
+- `mobile/ResolutionChoice.cs` calls `glfwSetWindowSize` after `ResolutionUtility.SetResolutionRaw` so 1080p/720p render-resolution choices keep working in borderless mode.
+- Harmony 3.0.4 compatibility: its new `HarmonyMod.RuntimeIL.dll` references `WaylithClr.*` types and `MethodBodyUpdater.PrepareMethodBody` in `System.Private.CoreLib`. Added the stand-in in `hooks/WaylithClr.cs` and `RedirectWaylithClr` in `patch/ModPrep.cs` (rules v15).
+- Checked on the side-by-side test package (131 mods): 74.8 s to the main menu, 147 ms swapchain rebuild after returning from background, 59.9 FPS / 59–60 TPS on a 250×250 `-quicktest` map, 0 ERROR / 0 CRIT.
+
+**Added: field injection emulation on stock CoreCLR (fixes map load failures with updated VEF)**
+- Updated Vanilla Expanded Framework (VEF) dropped the old `0PrepatcherAPI.dll` and declared 5 injected fields using RimWorld 1.7's `Waylith.Injection` / `PrepatcherCompat`. With `WaylithClr.FieldInjection` disabled on stock CoreCLR, bodyless `static extern ref` accessors threw `BadImageFormatException` during map loading and every `OnGUI` frame, aborting `Map.FinalizeLoading()`.
+- Implemented general emulation without modifying `libcoreclr.so`:
+  - `patch/ModPrep.cs` (rules v16, `EmulateInjectedFields`): scans `[Waylith.Injection.InjectedField]` / `[Prepatcher.PrepatcherField]` static methods (including bodyless `static extern`, `[DefaultValue]`, `[ValueInitializer]`, `[InjectComponent]`, base-parameter/derived-return initializer thunks, generic target types) and C# 14 extension properties, initializes per-field slots in `.cctor` and rewrites accessor IL idempotently.
+  - `hooks/FieldInjection.cs`: provides `InjectedFieldSlot<TTarget, TField>` backed by `ConditionalWeakTable<object, InjectedFieldBox<TField>>` (GC-safe per-instance boxes returning real `ref TField`, throwing `NullReferenceException` on null targets to match `ldfld`), intercepts `Waylith.Injection.InjectionProcessor.Process` via pure reflection to validate emulated fields, hooks `[InjectComponent]` lifecycle methods and suppresses the disabled-injection error.
+- Checked with PC unit tests covering all 7 patterns, `RefCheck`/`NameCheck` 0 missing across all 13 builds (1.7.4976–1.7.5028), and the side-by-side test package (142 mods with updated VEF and Harmony 3.0.4): all 5 VEF fields emulated, 60 FPS / 60 TPS on a 250×250 map, 0 ERROR / 0 CRIT.
+
+## 2026-11-09: RimWorld 1.7.5000, mark textures in kept descriptor sets as used
+
+Game 1.7.5000 (older builds from 1.7.4982 on also work) · [Commits](https://github.com/samilry/rimworld-android-port/compare/v2026.11.06...v2026.11.09) · [Code at the end of the day](https://github.com/samilry/rimworld-android-port/tree/v2026.11.09)
+
+**RimWorld 1.7.5000**
+- The Prepatcher compatibility layer added a call to `WaylithClr.GetDefinitionHandle(MethodBase)` (resolving a method definition handle by metadata token); added the stand-in via `ResolveMethodDef` in `hooks/WaylithClr.cs`. The rest of 5000 (ImGui group hit clipping, scroll pass without pre-layout, HZB cull and internal method-body transformer changes) needed no port changes.
+- Checked on the side-by-side test package (131 mods): 84 s to the main menu, list swiping, map pawn selection and inspector sub-tabs, and profiler toggle at 3× speed (360 TPS), all with 0 errors.
+
+**Fixed**
+- On long sessions or under memory pressure, textures still drawn on screen were repeatedly evicted and read back: an 8.6-hour Dimensity 820 log showed 20,409 cold evictions and 19,554 readbacks (130 s on the main thread), with 1–13 textures reloaded every 10 s even with the camera still.
+  - Cause: `MeshBatchRenderer` reuses persistent material descriptor sets (`materialSetCache`) and instanced draw sets (`cachedInstancedMaterialSet`) across frames without calling `MarkUsed`, leaving visible textures stamped with the frame their set was first written. `ColdTextures` (10 min) and the engine's LRU residency under memory pressure then evicted them, only for the next frame to reload them.
+  - Fix (`mobile/KeptSetUse.cs`): postfixes on both set-lookup methods mark the 16 resource slots used, staggered every 16th frame by binding id (29 of 472 sets per frame, ~266 ns each, ~8–10 µs per frame instead of ~140 µs). Enabled only from 1.7.4998 on (where residency sorts a snapshot of use order instead of live numbers, avoiding the older engine's `IComparer` crash); switchable via `markKeptSets=0` in `mobile.txt`.
+  - Checked on the test package (quick-test map paused two minutes before eviction): 64 readbacks within 20 s before the fix, 0 after.
 
 ## 2026-11-06: crashes with Nivarian Race: the WhiteFallback exception fixed, the GPU loss very likely too
 

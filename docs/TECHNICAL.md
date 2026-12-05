@@ -54,7 +54,7 @@
 
 此前的 1.6 移植版（同一位负责人早先的项目，第 9.5 节拿它做对比）面对的是 Unity + Mono：安卓上只能走 IL2CPP 预编译 + 解释器执行 mod，再自己重新实现 Harmony。1.7 本身就是一个 .NET 程序，工作于是变成四件事：一个安卓宿主，一层平台代码，引擎原生库的安卓版，以及弥补电脑运行时和标准运行时之间的差异。
 
-第一步是在电脑上验证这条路：把游戏目录复制一份，把运行时文件换成微软的 .NET 10（185 个文件），游戏能完整启动进主循环。2026-10-13 一天之内，手机上依次做到了无头启动、主菜单出画面、触控和 Harmony 跑通，晚上负责人当时的 92 个 mod 列表能零报错开新档。之后三周多是兼容性、界面、GPU、性能、测试者反馈和游戏更新，到 11-06 共 476 次提交（本仓库的历史里是其中 300 多次，其余只改了不公开的开发记录和测试指南）。
+第一步是在电脑上验证这条路：把游戏目录复制一份，把运行时文件换成微软的 .NET 10（185 个文件），游戏能完整启动进主循环。2026-10-13 一天之内，手机上依次做到了无头启动、主菜单出画面、触控和 Harmony 跑通，晚上负责人当时的 92 个 mod 列表能零报错开新档。之后是兼容性、界面、GPU、性能、测试者反馈和游戏更新，到 12-05（同步 1.7 正式版并补齐澎湃 4 / 鸿蒙工具入口）共 485 次提交（本仓库的历史里是其中 330 多次代码提交、加公开文档共 341 次，其余 150 多次只改了不公开的开发记录和测试指南）。
 
 ---
 
@@ -77,7 +77,7 @@ APK（不含任何游戏文件）
 
 外部存储/runtime   .NET 类库 + 补过的 System.Private.CoreLib.dll
 外部存储/game      玩家的游戏（改写过的程序集、Assets.zip、Data/）
-                   + PortHooks.dll、PortMobile.dll、改写过的 0Harmony.dll
+                   + PortHooks.dll、PortWindowing.dll（1.7.5028+）、PortMobile.dll、改写过的 0Harmony.dll
                    + 76 个 Unity 程序集名的类型转发门面 + Mods/ + workshop/
 ```
 
@@ -311,13 +311,13 @@ setenv("DOTNET_Thread_DefaultStackSize", "0x1000000", 1);
 
 （第一行见第 9 节。）
 
-- **方法体改写的新接口**（1.7.4998）：分析器的方法计时改走运行时新加的 `MethodBodyTransformer`，Prepatcher 兼容层（4995 起）跑 mod 的 free patch 改用 `MethodBodyUpdater` 的新成员，两样都要运行时替换方法体。手机上提供同样形状的占位类型，表现和电脑上不能替换方法体时一样：`Register` 抛出相同的异常，分析器不做这项，free patch 只在日志里记一行。负责人电脑上订阅的 mod 都没有 free patch。
-- **字段注入**（1.7.4995）：启动器每次启动都会用到运行时新加的字段注入。手机上提供占位类型，报告"不支持"，`Commit` 抛出和电脑关掉此功能时相同的异常。负责人的 139 个 mod 里只有 VEF 用到真字段注入，而它自带备用写法。真正实现要改 `libcoreclr`，量级是几个月，等真有不带备用写法的 mod 再说。
+- **方法体改写的新接口**（1.7.4998 / 5000 / Harmony 3.0.4）：分析器的方法计时改走运行时新加的 `MethodBodyTransformer`，Prepatcher 兼容层（4995 起）跑 mod 的 free patch 改用 `MethodBodyUpdater` 的新成员（5000 新增 `GetDefinitionHandle`，Harmony 3.0.4 的 `HarmonyMod.RuntimeIL.dll` 新增 `PrepareMethodBody`），都要运行时替换方法体。手机上提供同样形状的占位类型（并在 ModPrep v15 中将 mod 对 `System.Private.CoreLib` 中 `WaylithClr.*` 的引用重定向到 `PortHooks`），表现和电脑上不能替换方法体时一样：`Register` 抛出相同的异常，分析器不做这项，free patch 只在日志里记一行。
+- **字段注入模拟**（1.7.4995 起引入，2026-12-03 实现通用模拟）：起初按“功能关闭”占位处理，依赖 VEF 自带的备用写法；后来新版 VEF 移除 `0PrepatcherAPI.dll`，改用 `Waylith.Injection` / `PrepatcherCompat` 声明 5 个注入字段（含无方法体的 `static extern ref` 访问器），导致读图时抛 `BadImageFormatException` 中断 `Map.FinalizeLoading()`。实际无需修改 `libcoreclr.so`：ModPrep 规则升级至 v16（`EmulateInjectedFields`），扫描静态类上标注 `[Waylith.Injection.InjectedField]` / `[Prepatcher.PrepatcherField]` 的方法与 C# 14 扩展属性（覆盖 `static extern`、`[DefaultValue]`、`[ValueInitializer]`、`[InjectComponent]`、基类参数/派生返回桥接与泛型目标类），重写访问器 IL 并在 `.cctor` 初始化槽字段；运行时由 `hooks/FieldInjection.cs` 的 `InjectedFieldSlot<TTarget, TField>`（内部以 `ConditionalWeakTable<object, InjectedFieldBox<TField>>` 按实例存放装箱槽，随目标 GC 回收并支持真 `ref TField` 返回，空目标抛 `NullReferenceException`）承载读写，并通过纯反射拦截 `InjectionProcessor.Process` 校验与挂接 `[InjectComponent]` 生命周期。
 
 ### 3.10 结果
 
 - 92 个 mod 的列表从"开不了新档"到启动零报错；此后的报错按"电脑上会不会一样"逐条分类，移植造成的修，mod 自身的如实告诉用户。
-- 1.7.4990 的 20 个开关里，19 个有了对应，`LaxInterfaceDispatch` 实测没有找到差别、未模拟；4995 的字段注入和 4998 新的方法体改写接口都按"功能关闭"处理。
+- 1.7.4990 的 20 个开关里，19 个有了对应，`LaxInterfaceDispatch` 实测没有找到差别、未模拟；4995 的字段注入已通过 ModPrep v16 与托管弱表槽通用模拟（新版 VEF 全部 5 个字段实测通过）；4998/5000 新的方法体改写接口按"功能关闭"处理。
 - 同一套自检在电脑和手机上逐项结果一致。
 
 ---
@@ -537,6 +537,7 @@ GLFW 垫片记录每根手指的原始事件，不再自己合成鼠标；`mobil
 - **图集的某一级丢了**：几台 Adreno 720/725/730 的测试者报告物品在最近的缩放级别消失、树只画了一半。"记录问题"会把选中物所在图集页的每一级读回存图，由此看到某一级是空的或截断的，而开发机做出的同一页是好的。`mobile/AtlasCheck.cs`：启动后把每页读回一次，在 128×64 个点上逐级比较，坏掉的一级在 CPU 上从上一级重建、重新采用、重写缓存；在 Adreno 8xx 以下的 GPU 上，还逐块和缓存文件比对。推断根因是引擎的 GPU BC7 编码器读到了没画完的页，所以在这些 GPU 上改用引擎的 CPU 编码（完整烘焙多约 2 s）。
 - **设备丢失**：一台 Adreno 730 在 4990 的 GPU 贴图编码中丢失设备；记下来，7 天内改用 CPU 编码。
 - **共用的兜底贴图被释放**：一台 Adreno 740 装了 Nivarian Race，开着它的研究窗口丢了三次设备（日志里的两次都紧跟在点窗口之后），从后台切回来时还报过 Core.WhiteFallback 没有图像。引擎的 `MeshBatchRenderer.Dispose` 会销毁所有渲染器共用的白色兜底贴图；Nivarian 自带的 RimUnity 在游戏运行中释放自己的渲染器（屏幕特效的，以及画面重建时画 HDR 地图的那个），其它渲染器的描述符集还指着那张图。`hooks/SharedFallbacks.cs` 让被释放的渲染器只放开它们，引擎退出时照常释放。测试命令 `fallbacktest` 在修复前 17 ms 就复现了那个异常；设备丢失没能重现，推断是同一个原因。
+- **跨帧复用的描述符集未刷新贴图使用时间**：`MeshBatchRenderer` 跨帧复用的持久材质集（`materialSetCache`）和实例化绘制集再次取出时不调 `MarkUsed`，导致屏幕上一直画着的贴图被 `ColdTextures` 和手机显存紧张时的 LRU 误卸载、下一帧又读回（一份 8.6 小时日志放掉 20,409 张、读回 19,554 张，主线程 130 s）。`mobile/KeptSetUse.cs` 在两个取集方法后缀里按绑定 ID 错开每 16 帧标记一次资源槽（每帧约 8–10 µs），仅从 1.7.4998 起开启（该版本起驻留排序先拷贝序号，避免老版本比较器崩溃）；测试包验证回收后 20 秒内读回从 64 张降到 0 张。
 
 ### 6.5 结果
 
@@ -665,6 +666,7 @@ GLFW 垫片记录每根手指的原始事件，不再自己合成鼠标；`mobil
 | 装了 Harmony 后黑屏 | 文件管理器拷进去的文件属于文件管理器，游戏读不了；一个读不了的 `About.xml` 让整个 mod 列表初始化失败 | 跳过读不了的 mod 文件夹，主菜单给出提示 |
 | 一启动就退出、没有错误 | Linux/Mac 版游戏的 Steam 库名 | 4.2 |
 | 选的 zip 只说“没有找到游戏文件” | zip 里只有一个 rar（游戏在 rar 里），或者选成了存档设置文件夹 | 找不到游戏时看里面最大的压缩包：zip 再解一层；rar、7z、exe 说出是哪个文件和怎么办；有 Saves、Config 的文件夹说明不是游戏 |
+| 澎湃 4 / 鸿蒙桌面长按图标没有「导出日志」「重新导入」 | 原实现只有无图标的动态快捷方式，部分桌面会过滤；鸿蒙 NEXT（卓易通）等直接屏蔽长按菜单 | 补齐 `res/xml/shortcuts.xml` 静态快捷方式（采用 `static-*` ID 避开覆盖升级冲突）与内置矢量图标；增加四层兜底入口：游戏内「选项 → 界面 → 移植工具」（含固定独立桌面图标）与版本弹窗按钮、加载期左下角非聚焦 `PopupWindow`「工具」按钮（进主菜单自动隐藏）、常驻通知栏操作按钮、系统设置 `APPLICATION_PREFERENCES` 入口及崩溃/新版弹窗重导按钮 |
 
 ### 10.3 诊断
 
@@ -703,6 +705,8 @@ GLFW 垫片记录每根手指的原始事件，不再自己合成鼠标；`mobil
 | 1.7.4990 | 贴图相关的引擎类型换了命名空间；后备字体改按字体族名查找；GPU 崩溃诊断 | `EngineTypes` 按名字绑定，两个版本都支持；`AndroidFonts` 把手机缺的族名映射到 `/system/fonts` 的文件（厂商会改字体的族名，只能按文件映射） |
 | 1.7.4995 | 字段注入；音频设备看门狗；分析器时钟读 ARM 计数器；Prepatcher 兼容层用到 Harmony 的内部类型 | 占位类型；音频库补看门狗；CoreLib 加方法；游戏程序集也加访问检查豁免（3.8）。第一次启动重建图集多约 55 s，之后 57.8 s 到主菜单 |
 | 1.7.4998 | 官方运行时换到 10.0.15-waylithclr；分析器的方法改写改走运行时新加的 `MethodBodyTransformer`，free patch 改用 `MethodBodyUpdater` 的新成员（都要运行时替换方法体）；引擎自己的帧等待变精确（clock_nanosleep 加自适应余量，静态构造里直接调 `sched_getattr`，成功后再调 `sched_setattr`）；列不出的目录下直接查确切路径；CJK 后备字体多加一组默认列表 | 占位类型（3.9）；帧等待只在旧的函数签名上替换；这两个调用从安卓 8.0 起都在 bionic 给应用的 seccomp 白名单里，手机上调它们的代码也执行了；列目录的替换只管已知路径经过的目录 |
+| 1.7.5000 | Prepatcher 兼容层新增 `WaylithClr.GetDefinitionHandle(MethodBase)`；ImGui `PushGroup` 同步收紧点击裁剪；滚轮不再先跑 layout | `hooks/WaylithClr.cs` 用 `ResolveMethodDef` 补齐替身；同日补 `mobile/KeptSetUse.cs` 解决跨帧复用描述符集贴图反复卸载读回 |
+| 1.7.5028（rev48 → rev893 正式版） | 移除 `Brutal.Glfw.dll`，改用托管 `Waylith.Windowing.dll` 管理窗口、输入与表面重建；移除 `Rendering/` 与 `ResolveUIScale`；无边框模式忽略 `OnResolutionChanged`；正式版 `rev893` 补齐 6 个官方内容包共 127 份多语言包（含 1.7 简体中文） | 新增按需加载的 `windowing/PortWindowing.cs`（`PortWindowing.dll`）桥接 `Waylith.Windowing` 到现有 `libglfw.so` 与原生表面恢复路径；`ResolutionChoice` 直接调 `glfwSetWindowSize`；ModPrep v15 兼容 Harmony 3.0.4 的 `HarmonyMod.RuntimeIL.dll`，v16 + `hooks/FieldInjection.cs` 通用模拟 `Waylith.Injection` / `Prepatcher` 字段注入；正式版 rev893 零源码改动兼容，`4982`～`5028` 全部 10 个版本 `RefCheck`/`NameCheck` 0 缺失 |
 
 测试者导入的游戏版本不一，所以移植层尽量同时支持相邻的几个版本：不同版本只在第一次导入时提示，从不拒绝；主菜单的版本提醒说明移植是按哪个版本做的；安装包比导入的游戏旧时，提示先更新安装包。
 
@@ -739,8 +743,8 @@ GLFW 垫片记录每根手指的原始事件，不再自己合成鼠标；`mobil
 
 | 项目 | 数字 |
 |---|---|
-| 规模 | 2026-10-13 至 11-06，476 次提交（本仓库的历史里是其中 300 多次，其余只改了不公开的开发记录和测试指南；每天的改动见 [CHANGELOG.md](../CHANGELOG.md)）；约 3.7 万行 C#、7.5 千行 C/C++、6.8 千行 Java、4.4 千行脚本 |
-| 游戏版本 | 跟进 8 次更新（1.7.4976 → 4998） |
+| 规模 | 2026-10-13 至 12-05，485 次提交（本仓库的历史里是其中 330 多次代码提交、加公开文档共 341 次，其余 150 多次只改了不公开的开发记录和测试指南；每天的改动见 [CHANGELOG.md](../CHANGELOG.md)）；约 3.8 万行 C#、7.8 千行 C/C++、7.0 千行 Java、4.3 千行脚本 |
+| 游戏版本 | 跟进 11 次更新（1.7.4976 → 1.7.5028 rev893 正式版） |
 | 启动到主菜单 | 原版 16.7 s（1.6 移植版 20 s）；130 多个 mod 约 46–48 s |
 | 三倍速 | 原版百人 57 FPS / 359 TPS（帧率上限 60；1.6 移植版 31–36 / 339–353）；负责人带 mod 的中期殖民地 357–360 TPS、110–119 FPS（上限 120）；8.7 年的后期原版存档 360 TPS、约 58 FPS（上限 60） |
 | 每 tick 主线程周期 | 1.6 移植版 5.5–5.8 M → 约 2.8 M |

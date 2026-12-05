@@ -29,7 +29,7 @@
 
 ### 2. 自己提供的两样东西
 
-- **自己的 RimWorld 1.7**（Steam 正版；1.7 现在是 Steam 上的 unstable 测试分支）。构建对着游戏的程序集编译，并从中准备 `build/game`；安装包里不放任何游戏文件。参考构建用的是 1.7.4995 rev309。PortMobile 记下构建时的游戏版本，玩家的版本不同时在主菜单提醒。
+- **自己的 RimWorld 1.7**（Steam 正版，已适配 1.7.5028 rev893 正式版；1.7.4982 起的旧测试版也能用）。构建对着游戏的程序集编译，并从中准备 `build/game`；安装包里不放任何游戏文件。PortMobile 记下构建时的游戏版本，玩家的版本不同时在主菜单提醒。
 - **Harmony mod 的 1.7 版 `0Harmony.dll`**：在创意工坊订阅 Harmony（2009463077），文件在 `steamapps/workshop/content/294100/2009463077/1.7/Assemblies/0Harmony.dll`。
 
 在 Git Bash 里用环境变量指向它们（Git Bash 的 `/c/...` 写法或 `C:/...` 都可以）：
@@ -81,12 +81,13 @@ host/build-all.sh
 1. `patch/build.sh`：patch.dll，电脑上改写程序集的工具。
 2. `hooks/build.sh`：PortHooks.dll。这时还没有准备好的 `build/game`，就对着游戏文件夹里的原始程序集编译（只看程序集名和公开类型，结果相同）。
 3. `host/stage.sh build`：从 `RIMWORLD_DIR` 准备 `build/game`，用 patch.dll 改写游戏的程序集和 Harmony；第一次时还会生成 Unity 程序集名的类型转发门面（名单在 `host/forwarders.txt`），并下载转换社区排序规则（`host/modrules/ModRules.txt`）。
-4. `mobile/build.sh`：PortMobile.dll（对着改写过的 `build/game` 编译）。
-5. `workshop/build.sh`：从 NuGet 包解出创意工坊下载器的库，编 PortWorkshop.dll。
-6. `setup/build.sh`：PortSetup.dll，手机上处理玩家导入的游戏。
-7. `host/corelib.sh`：给运行时包的 System.Private.CoreLib 加上 Ludeon 运行时分支的兼容行为，再用同一版本的 crossgen2 编成 ReadyToRun。
-8. `native/build.sh`：引擎的原生库。第一次时先从游戏的 imgui.dll 和 Brutal.ImGui.dll 取 ImGui 扁平接口要的名单和结构体大小（`build/scan`、`ref/`），并调用 `native/slang/build-official.cmd` 编 Slang（Visual Studio 编代码生成器，NDK r27c 编安卓库）。
-9. `PAYLOAD=port host/build.sh`：宿主、桩库、Java 层，加上运行时、上面这些和许可文本，打包签名。
+4. `windowing/build.sh`：PortWindowing.dll（1.7.5028+ 的 `Waylith.Windowing` 桥接程序集，保持 `PortHooks.dll` 对旧版 1.7 零新增依赖）。
+5. `mobile/build.sh`：PortMobile.dll（对着改写过的 `build/game` 编译）。
+6. `workshop/build.sh`：从 NuGet 包解出创意工坊下载器的库，编 PortWorkshop.dll。
+7. `setup/build.sh`：PortSetup.dll，手机上处理玩家导入的游戏。
+8. `host/corelib.sh`：给运行时包的 System.Private.CoreLib 加上 Ludeon 运行时分支的兼容行为，再用同一版本的 crossgen2 编成 ReadyToRun。
+9. `native/build.sh`：引擎的原生库。第一次时先从游戏的 imgui.dll 和 Brutal.ImGui.dll 取 ImGui 扁平接口要的名单和结构体大小（`build/scan`、`ref/`），并调用 `native/slang/build-official.cmd` 编 Slang（Visual Studio 编代码生成器，NDK r27c 编安卓库）。
+10. `PAYLOAD=port host/build.sh`：宿主、桩库、Java 层（含 `aapt2 compile` 静态快捷方式与矢量图标资源），加上运行时、上面这些和许可文本，打包签名。
 
 只改了一部分代码时，重新运行对应的那一步和最后一步即可。
 
@@ -101,7 +102,7 @@ host/build-all.sh
 
 ### 6. 可复现性：哪些文件相同，哪些不同
 
-用同一版本的游戏（核对时是 1.7.4995）和同一份 Harmony，下面这些与开发机上的构建逐字节相同：PortHooks.dll、PortMobile.dll、PortWorkshop.dll、PortSetup.dll、patch.dll、改过的 CoreLib（IL 版和 ReadyToRun 版）、创意工坊下载器的库、classes.dex，以及除 Slang 以外的全部原生库（libvma、libstb、libgli、libimgui、libimgui_freetype、libmonomodc、libmm_exhelper、libwaylithaudio、libportastc、libKtx、libslang 代理、libporthost、libglfw、libvulkan、libportvideo、libportuser32、libsteam_api，以及改过的 libcoreclr）。安装包里 `payload.zip` 解开后的每个文件都相同，规则行（`setup/version.txt`，PortSetup 和 PortHooks 的散列）也就相同。
+用同一版本的游戏和同一份 Harmony，下面这些与开发机上的构建逐字节相同：PortHooks.dll、PortWindowing.dll、PortMobile.dll、PortWorkshop.dll、PortSetup.dll、patch.dll、改过的 CoreLib（IL 版和 ReadyToRun 版）、创意工坊下载器的库、classes.dex，以及除 Slang 以外的全部原生库（libvma、libstb、libgli、libimgui、libimgui_freetype、libmonomodc、libmm_exhelper、libwaylithaudio、libportastc、libKtx、libslang 代理、libporthost、libglfw、libvulkan、libportvideo、libportuser32、libsteam_api，以及改过的 libcoreclr）。安装包里 `payload.zip` 解开后的每个文件都相同，规则行（`setup/version.txt`，PortSetup 和 PortHooks 的散列）也就相同。
 
 不同的有：
 
@@ -173,7 +174,7 @@ Android Studio and Unity are not needed.
 
 ### 2. The two things you bring
 
-- **Your own RimWorld 1.7** (bought on Steam; 1.7 is currently Steam's "unstable" beta branch). The build compiles against the game's assemblies and stages `build/game` from it; no game file goes into the APK. The reference build used 1.7.4995 rev309. PortMobile records the game version it was built for and reminds the player at the main menu when theirs differs.
+- **Your own RimWorld 1.7** (bought on Steam; synced to the 1.7.5028 rev893 official release, and older 1.7 beta builds from 1.7.4982 on also work). The build compiles against the game's assemblies and stages `build/game` from it; no game file goes into the APK. PortMobile records the game version it was built for and reminds the player at the main menu when theirs differs.
 - **The Harmony mod's 1.7 `0Harmony.dll`**: subscribe to Harmony (2009463077) in the Workshop; the file is `steamapps/workshop/content/294100/2009463077/1.7/Assemblies/0Harmony.dll`.
 
 Point the build at them in Git Bash (`/c/...` and `C:/...` both work):
@@ -225,12 +226,13 @@ The result is `build/port17-tester.apk` (about 56 MB). The first build creates `
 1. `patch/build.sh`: patch.dll, the PC-side assembly rewriter.
 2. `hooks/build.sh`: PortHooks.dll. With nothing staged yet it compiles against the game folder's original assemblies (only their names and public types matter, so the result is the same).
 3. `host/stage.sh build`: stages `build/game` from `RIMWORLD_DIR` and rewrites the game's assemblies and Harmony with patch.dll; the first time it also writes the type-forwarding facades for the Unity assembly names (listed in `host/forwarders.txt`) and downloads and converts the community load-order rules (`host/modrules/ModRules.txt`).
-4. `mobile/build.sh`: PortMobile.dll (compiled against the rewritten `build/game`).
-5. `workshop/build.sh`: unpacks the Workshop downloader's libraries from their NuGet packages and compiles PortWorkshop.dll.
-6. `setup/build.sh`: PortSetup.dll, which prepares the player's imported game on the phone.
-7. `host/corelib.sh`: gives the runtime pack's System.Private.CoreLib the behaviour of Ludeon's runtime fork and compiles it to ReadyToRun with the crossgen2 of the same build.
-8. `native/build.sh`: the engine's native libraries. The first time it takes the names and struct sizes of the ImGui flat API from the game's imgui.dll and Brutal.ImGui.dll (`build/scan`, `ref/`) and builds Slang with `native/slang/build-official.cmd` (Visual Studio for the code generators, NDK r27c for the Android libraries).
-9. `PAYLOAD=port host/build.sh`: the host, the stubs and the Java side, together with the runtime, all of the above and the license texts, packed and signed.
+4. `windowing/build.sh`: PortWindowing.dll (the 1.7.5028+ `Waylith.Windowing` adapter, kept separate so `PortHooks.dll` adds no dependency on older 1.7 builds).
+5. `mobile/build.sh`: PortMobile.dll (compiled against the rewritten `build/game`).
+6. `workshop/build.sh`: unpacks the Workshop downloader's libraries from their NuGet packages and compiles PortWorkshop.dll.
+7. `setup/build.sh`: PortSetup.dll, which prepares the player's imported game on the phone.
+8. `host/corelib.sh`: gives the runtime pack's System.Private.CoreLib the behaviour of Ludeon's runtime fork and compiles it to ReadyToRun with the crossgen2 of the same build.
+9. `native/build.sh`: the engine's native libraries. The first time it takes the names and struct sizes of the ImGui flat API from the game's imgui.dll and Brutal.ImGui.dll (`build/scan`, `ref/`) and builds Slang with `native/slang/build-official.cmd` (Visual Studio for the code generators, NDK r27c for the Android libraries).
+10. `PAYLOAD=port host/build.sh`: the host, the stubs and the Java side (with `aapt2 compile` for static shortcuts and vector icons), together with the runtime, all of the above and the license texts, packed and signed.
 
 After changing part of the code, run that step again and then the last one.
 
@@ -245,7 +247,7 @@ The phone needs 64-bit ARM (arm64-v8a), Android 8.0 or later, a Vulkan GPU, and 
 
 ### 6. Reproducibility: what is identical, what differs
 
-With the same game version (checked with 1.7.4995) and the same Harmony, these are byte for byte the development machine's: PortHooks.dll, PortMobile.dll, PortWorkshop.dll, PortSetup.dll, patch.dll, the patched CoreLib (IL and ReadyToRun), the Workshop downloader's libraries, classes.dex, and every native library but Slang's (libvma, libstb, libgli, libimgui, libimgui_freetype, libmonomodc, libmm_exhelper, libwaylithaudio, libportastc, libKtx, the libslang proxy, libporthost, libglfw, libvulkan, libportvideo, libportuser32, libsteam_api, and the patched libcoreclr). Every file in the APK's `payload.zip` is the same, so the rules line (`setup/version.txt`, a hash of PortSetup and PortHooks) is the same as well.
+With the same game version and the same Harmony, these are byte for byte the development machine's: PortHooks.dll, PortWindowing.dll, PortMobile.dll, PortWorkshop.dll, PortSetup.dll, patch.dll, the patched CoreLib (IL and ReadyToRun), the Workshop downloader's libraries, classes.dex, and every native library but Slang's (libvma, libstb, libgli, libimgui, libimgui_freetype, libmonomodc, libmm_exhelper, libwaylithaudio, libportastc, libKtx, the libslang proxy, libporthost, libglfw, libvulkan, libportvideo, libportuser32, libsteam_api, and the patched libcoreclr). Every file in the APK's `payload.zip` is the same, so the rules line (`setup/version.txt`, a hash of PortSetup and PortHooks) is the same as well.
 
 What differs:
 
