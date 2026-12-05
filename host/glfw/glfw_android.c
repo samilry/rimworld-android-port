@@ -846,6 +846,32 @@ API int glfwAndroidRestart(void)
     return call_activity("restartGame", 1);
 }
 
+// Fallback entry points for HyperOS / HarmonyOS launchers that hide app-icon long-press shortcuts (mobile/PortTools.cs).
+API int glfwAndroidExportLogs(void)
+{
+    return call_activity("exportLogs", 1);
+}
+
+API int glfwAndroidReimportGame(void)
+{
+    return call_activity("reimportGame", 1);
+}
+
+API int glfwAndroidOpenPlaces(void)
+{
+    return call_activity("openPlaces", 1);
+}
+
+API int glfwAndroidOpenPortTools(void)
+{
+    return call_activity("openPortTools", 1);
+}
+
+API void glfwAndroidHideBootTools(void)
+{
+    call_activity("hideBootTools", 1);
+}
+
 // ---- Android's performance hints and frame rate (for mobile/Sched.cs) ----
 // A hint session tells the system which threads make a frame, how long a frame may take and how long it took, for the
 // frequency governor to act on. The functions are in libandroid.so from Android 13; found at run time.

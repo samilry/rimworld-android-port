@@ -3,10 +3,12 @@ package com.local.waylith.port;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
@@ -49,23 +51,44 @@ public final class ImportService extends Service
     /** The notification of the import; shown only where the player allows the app's notifications, the service runs either way. */
     static Notification notification(Context context, String text)
     {
-        return notification(context, CHANNEL, "导入游戏", android.R.drawable.stat_sys_download, text);
+        return notification(context, CHANNEL, "导入游戏", android.R.drawable.stat_sys_download, text, true, false);
     }
 
     /** An ongoing notification in a quiet channel of its own (made the first time). */
     static Notification notification(Context context, String channel, String channelName, int icon, String text)
+    {
+        return notification(context, channel, channelName, icon, text, false, false);
+    }
+
+    /** Ongoing notification with optional Export Logs / Re-import actions for phones whose launcher hides icon shortcuts. */
+    static Notification notification(Context context, String channel, String channelName, int icon, String text, boolean withExport, boolean withReimport)
     {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager != null && manager.getNotificationChannel(channel) == null)
         {
             manager.createNotificationChannel(new NotificationChannel(channel, channelName, NotificationManager.IMPORTANCE_LOW));
         }
-        return new Notification.Builder(context, channel)
+        Notification.Builder builder = new Notification.Builder(context, channel)
             .setSmallIcon(icon)
             .setContentTitle("Port17")
             .setContentText(text)
-            .setOngoing(true)
-            .build();
+            .setOngoing(true);
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        if (withExport)
+        {
+            Intent exp = new Intent(context, ExportLogsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent pi = PendingIntent.getActivity(context, 101, exp, piFlags);
+            builder.addAction(new Notification.Action.Builder(
+                Icon.createWithResource(context, android.R.drawable.ic_menu_save), "导出日志", pi).build());
+        }
+        if (withReimport && PortToolsActivity.canReimport(context))
+        {
+            Intent re = new Intent(context, ReimportActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent pi = PendingIntent.getActivity(context, 102, re, piFlags);
+            builder.addAction(new Notification.Action.Builder(
+                Icon.createWithResource(context, android.R.drawable.ic_menu_rotate), "重新导入游戏", pi).build());
+        }
+        return builder.build();
     }
 
     /** Makes the service a foreground one (a data transfer); false where the system does not allow it now. */

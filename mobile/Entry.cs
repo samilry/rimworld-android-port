@@ -96,6 +96,7 @@ namespace PortMobile
 			UnreadableMods.Tell();
 			VersionNotice.Tell();
 			UpdateNotice.AtMainMenu();
+			PortTools.NotifyGameReady();
 		}
 
 		private static bool menuTimed;

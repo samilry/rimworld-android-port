@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -148,13 +149,24 @@ final class Diagnostics
                             {
                                 return;
                             }
-                            new AlertDialog.Builder(activity)
+                            AlertDialog.Builder crashDialog = new AlertDialog.Builder(activity)
                                 .setTitle("上次游戏异常退出")
                                 .setMessage(firstLine(found) + "\n\n" + olderThanGame(activity)
                                     + (where != null ? "诊断报告已保存到：" + where + "\n\n请把这个文件发给作者（里面是游戏日志和手机型号，API 密钥已打码）。"
                                     : "诊断报告没能保存。"))
-                                .setPositiveButton("好的", null)
-                                .show();
+                                .setPositiveButton("好的", null);
+                            if (PortToolsActivity.canReimport(activity))
+                            {
+                                crashDialog.setNeutralButton("重新导入游戏", new android.content.DialogInterface.OnClickListener()
+                                {
+                                    @Override
+                                    public void onClick(android.content.DialogInterface dialog, int which)
+                                    {
+                                        activity.startActivity(new Intent(activity, ReimportActivity.class));
+                                    }
+                                });
+                            }
+                            crashDialog.show();
                         }
                     });
                 }
@@ -172,30 +184,56 @@ final class Diagnostics
         return end < 0 ? text : text.substring(0, end);
     }
 
+    /** Refreshes dynamic launcher shortcuts with icons without colliding with static shortcuts in res/xml/shortcuts.xml. */
+    static void refreshShortcuts(Context context)
+    {
+        addShortcut(context);
+    }
+
     private static void addShortcut(Context context)
     {
         if (Build.VERSION.SDK_INT < 26)
         {
             return;
         }
+        ShortcutManager shortcuts = context.getSystemService(ShortcutManager.class);
+        if (shortcuts == null)
+        {
+            return;
+        }
+        java.util.HashSet<String> manifestIds = new java.util.HashSet<String>();
         try
         {
-            ShortcutManager shortcuts = context.getSystemService(ShortcutManager.class);
-            Intent intent = new Intent(Intent.ACTION_VIEW).setClassName(context.getPackageName(), ExportLogsActivity.class.getName());
-            ShortcutInfo info = new ShortcutInfo.Builder(context, "export-logs")
-                .setShortLabel("导出日志")
-                .setLongLabel("导出诊断日志")
-                .setIntent(intent)
-                .build();
+            for (ShortcutInfo m : shortcuts.getManifestShortcuts())
+            {
+                if (m != null && m.getId() != null)
+                {
+                    manifestIds.add(m.getId());
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {
+        }
+        try
+        {
             java.util.List<ShortcutInfo> list = new java.util.ArrayList<ShortcutInfo>();
-            list.add(info);
-            // The tester's APK (it carries the setup): the game can be taken again from another copy (ReimportActivity).
-            File ext = context.getExternalFilesDir(null);
-            if (ext != null && new File(ext, "setup/PortSetup.dll").exists())
+            if (!manifestIds.contains("static-export-logs") && !manifestIds.contains("export-logs"))
+            {
+                Intent intent = new Intent(Intent.ACTION_VIEW).setClassName(context.getPackageName(), ExportLogsActivity.class.getName());
+                list.add(new ShortcutInfo.Builder(context, "export-logs")
+                    .setShortLabel("导出日志")
+                    .setLongLabel("导出诊断日志")
+                    .setIcon(PortToolsActivity.shortcutIcon(context, "ic_shortcut_export", android.R.drawable.ic_menu_save))
+                    .setIntent(intent)
+                    .build());
+            }
+            if (!manifestIds.contains("static-reimport-game") && !manifestIds.contains("reimport-game") && PortToolsActivity.canReimport(context))
             {
                 list.add(new ShortcutInfo.Builder(context, "reimport-game")
                     .setShortLabel("重新导入游戏")
                     .setLongLabel("重新导入游戏（换游戏版本）")
+                    .setIcon(PortToolsActivity.shortcutIcon(context, "ic_shortcut_reimport", android.R.drawable.ic_menu_rotate))
                     .setIntent(new Intent(Intent.ACTION_VIEW).setClassName(context.getPackageName(), ReimportActivity.class.getName()))
                     .build());
             }
@@ -210,11 +248,12 @@ final class Diagnostics
         try
         {
             Intent files = FilesProvider.placesIntent(context);
-            if (files != null)
+            if (files != null && !manifestIds.contains("game-files"))
             {
-                context.getSystemService(ShortcutManager.class).addDynamicShortcuts(java.util.Collections.singletonList(new ShortcutInfo.Builder(context, "game-files")
+                shortcuts.addDynamicShortcuts(java.util.Collections.singletonList(new ShortcutInfo.Builder(context, "game-files")
                     .setShortLabel("存档和 Mod")
                     .setLongLabel("在「文件」里打开存档、设置和 Mod")
+                    .setIcon(PortToolsActivity.shortcutIcon(context, "ic_shortcut_files", android.R.drawable.ic_menu_agenda))
                     .setIntent(files)
                     .build()));
             }

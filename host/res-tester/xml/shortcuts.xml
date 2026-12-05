@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="static-export-logs"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_export"
+        android:shortcutShortLabel="@string/shortcut_export_short"
+        android:shortcutLongLabel="@string/shortcut_export_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.local.waylith.port"
+            android:targetClass="com.local.waylith.port.ExportLogsActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="static-reimport-game"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_reimport"
+        android:shortcutShortLabel="@string/shortcut_reimport_short"
+        android:shortcutLongLabel="@string/shortcut_reimport_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.local.waylith.port"
+            android:targetClass="com.local.waylith.port.ReimportActivity" />
+    </shortcut>
+</shortcuts>

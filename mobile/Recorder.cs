@@ -1011,8 +1011,8 @@ namespace PortMobile
 		internal static void Recorded(bool withWords)
 		{
 			Messages.Message(Texts.Chinese
-				? (withWords ? "已记录问题（截图、运行数据和说明）。" : "已记录问题（截图和运行数据）。") + "之后长按桌面 Port17 图标选“导出日志”发给作者。"
-				: "Problem recorded: a screenshot and the game's state" + (withWords ? ", with your words," : "") + " were saved. Long-press the Port17 icon, choose \"导出日志\" and send the logs.", MessageTypeDefOf.NeutralEvent, historical: false);
+				? (withWords ? "已记录问题（截图、运行数据和说明）。" : "已记录问题（截图和运行数据）。") + "之后可在游戏内“选项 → 界面”、通知栏或长按桌面图标选“导出日志”发给作者。"
+				: "Problem recorded: a screenshot and the game's state" + (withWords ? ", with your words," : "") + " were saved. Export logs from Options -> Interface, the notification bar, or by long-pressing the Port17 icon.", MessageTypeDefOf.NeutralEvent, historical: false);
 		}
 
 		private static string MarksDir => Path.Combine(dir ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "logs")), "marks");

@@ -62,6 +62,8 @@ import java.util.zip.ZipInputStream;
 public final class MainActivity extends NativeActivity
 {
     private TextInputView textInput;
+    private android.widget.PopupWindow bootToolsPopup;
+    private volatile boolean bootToolsHidden;
 
     @Override
     protected void onCreate(Bundle savedInstanceState)
@@ -95,6 +97,7 @@ public final class MainActivity extends NativeActivity
         // The view the soft keyboard talks to (TextInputView), one pixel in the corner; the game's own view keeps the touches.
         textInput = new TextInputView(this);
         addContentView(textInput, new ViewGroup.LayoutParams(1, 1));
+        addBootToolsOverlay();
         // The mice and keyboards plugged in or paired, for the game to switch to the PC's ways while one is (inputDevices).
         InputManager inputManager = (InputManager) getSystemService(INPUT_SERVICE);
         if (inputManager != null)
@@ -243,6 +246,10 @@ public final class MainActivity extends NativeActivity
         if (hasFocus)
         {
             hideSystemBars();
+            if (!bootToolsHidden && bootToolsPopup == null)
+            {
+                addBootToolsOverlay();
+            }
         }
         // In the trail too, while the app is on the screen: a tester's OPPO opened the recent apps (a swipe up from the bottom
         // edge) and ended the game there with no onPause before it; the focus went, and then the process. (Only between
@@ -437,6 +444,183 @@ public final class MainActivity extends NativeActivity
             android.util.Log.w("port17", "open folder failed", t);
             return false;
         }
+    }
+
+    /**
+     * Subtle corner button visible only while the game is loading (before PortMobile.Entry.Start calls
+     * hideBootTools), so HyperOS / HarmonyOS users whose launcher hides app-icon shortcuts can still export logs or
+     * re-import the game even if startup hangs or crashes before reaching the main menu. Uses a non-focusable
+     * PopupWindow because NativeActivity takes the activity window's surface and input queue directly.
+     */
+    private void addBootToolsOverlay()
+    {
+        if (bootToolsHidden || isFinishing() || isDestroyed())
+        {
+            return;
+        }
+        final View decor = getWindow().getDecorView();
+        decor.post(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                if (bootToolsHidden || isFinishing() || isDestroyed() || bootToolsPopup != null)
+                {
+                    return;
+                }
+                if (decor.getWindowToken() == null)
+                {
+                    return;
+                }
+                try
+                {
+                    float dp = getResources().getDisplayMetrics().density;
+                    TextView pill = new TextView(MainActivity.this);
+                    pill.setText("工具");
+                    pill.setTextColor(0xE6FFFFFF);
+                    pill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+                    int px = Math.round(12 * dp);
+                    int py = Math.round(6 * dp);
+                    pill.setPadding(px, py, px, py);
+                    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                    bg.setColor(0xB31E1E1E);
+                    bg.setCornerRadius(14 * dp);
+                    bg.setStroke(Math.max(1, Math.round(1 * dp)), 0x66FFFFFF);
+                    pill.setBackground(bg);
+                    pill.setOnClickListener(new View.OnClickListener()
+                    {
+                        @Override
+                        public void onClick(View v)
+                        {
+                            PortToolsActivity.showDialog(MainActivity.this, false, new Runnable()
+                            {
+                                @Override
+                                public void run()
+                                {
+                                    hideBootTools(true);
+                                }
+                            });
+                        }
+                    });
+                    android.widget.PopupWindow popup = new android.widget.PopupWindow(
+                        pill, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false);
+                    popup.setTouchable(true);
+                    popup.setOutsideTouchable(false);
+                    popup.setClippingEnabled(false);
+                    popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+                    popup.showAtLocation(decor, android.view.Gravity.BOTTOM | android.view.Gravity.START,
+                        Math.round(48 * dp), Math.round(16 * dp));
+                    bootToolsPopup = popup;
+                }
+                catch (Throwable t)
+                {
+                    android.util.Log.w("port17", "boot tools overlay not shown", t);
+                }
+            }
+        });
+    }
+
+    /** Hides the startup corner "工具" button once the game reaches the main menu (called via glfwAndroidHideBootTools). */
+    public void hideBootTools(final boolean hide)
+    {
+        bootToolsHidden = hide;
+        runOnUiThread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                if (hide)
+                {
+                    dismissBootToolsPopup();
+                }
+                else
+                {
+                    addBootToolsOverlay();
+                }
+            }
+        });
+    }
+
+    private void dismissBootToolsPopup()
+    {
+        android.widget.PopupWindow popup = bootToolsPopup;
+        bootToolsPopup = null;
+        if (popup != null)
+        {
+            try
+            {
+                popup.dismiss();
+            }
+            catch (Throwable ignored)
+            {
+            }
+        }
+    }
+
+    /** Launches ExportLogsActivity from inside the game (mobile/PortTools.cs -> glfwAndroidExportLogs). */
+    public void exportLogs(final boolean unused)
+    {
+        runOnUiThread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                try
+                {
+                    startActivity(new Intent(MainActivity.this, ExportLogsActivity.class));
+                }
+                catch (Throwable t)
+                {
+                    Toast.makeText(MainActivity.this, "打不开导出日志窗口：" + t.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+    }
+
+    /** Launches ReimportActivity from inside the game (mobile/PortTools.cs -> glfwAndroidReimportGame). */
+    public void reimportGame(final boolean unused)
+    {
+        runOnUiThread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                try
+                {
+                    startActivity(new Intent(MainActivity.this, ReimportActivity.class));
+                }
+                catch (Throwable t)
+                {
+                    Toast.makeText(MainActivity.this, "打不开重新导入窗口：" + t.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+    }
+
+    /** Opens FilesProvider's "存档和 Mod" view from inside the game (mobile/PortTools.cs -> glfwAndroidOpenPlaces). */
+    public void openPlaces(final boolean unused)
+    {
+        runOnUiThread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                PortToolsActivity.openPlaces(MainActivity.this);
+            }
+        });
+    }
+
+    /** Opens the native Port17 tools dialog from inside the game (includes pinning desktop shortcuts). */
+    public void openPortTools(final boolean unused)
+    {
+        runOnUiThread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                PortToolsActivity.showDialog(MainActivity.this, false, null);
+            }
+        });
     }
 
     /**
@@ -1238,6 +1422,7 @@ public final class MainActivity extends NativeActivity
         {
         }
         by += "; tasks: " + (tasks.length() > 0 ? tasks : "none");
+        dismissBootToolsPopup();
         InputManager inputManager = (InputManager) getSystemService(INPUT_SERVICE);
         if (inputManager != null)
         {
@@ -1321,7 +1506,7 @@ public final class MainActivity extends NativeActivity
             @Override
             public void run()
             {
-                new AlertDialog.Builder(MainActivity.this)
+                AlertDialog.Builder newer = new AlertDialog.Builder(MainActivity.this)
                     .setTitle("请先更新安装包")
                     .setMessage("你导入的游戏是 RimWorld " + version + "，这个安装包是为 " + builtFor + " 做的。游戏更新后引擎常有变化，旧安装包可能一启动就闪退。\n\n"
                         + "请下载最新的 Port17 安装包直接覆盖安装：存档、设置和 mod 都会保留，也不用重新导入游戏。")
@@ -1340,8 +1525,19 @@ public final class MainActivity extends NativeActivity
                             prefs.edit().putBoolean(key, true).apply();
                             answer.offer(true);
                         }
-                    })
-                    .show();
+                    });
+                if (PortToolsActivity.canReimport(MainActivity.this))
+                {
+                    newer.setNeutralButton("重新导入游戏", new DialogInterface.OnClickListener()
+                    {
+                        public void onClick(DialogInterface dialog, int which)
+                        {
+                            startActivity(new Intent(MainActivity.this, ReimportActivity.class));
+                            answer.offer(false);
+                        }
+                    });
+                }
+                newer.show();
             }
         });
         try
@@ -1437,6 +1633,7 @@ public final class MainActivity extends NativeActivity
                 if ("ok".equals(result[0]))
                 {
                     aside.delete();
+                    Diagnostics.refreshShortcuts(this);
                     if (result[1].contains("注意"))
                     {
                         tell("游戏文件已准备好", result[1]);
@@ -2053,7 +2250,7 @@ public final class MainActivity extends NativeActivity
             }
             if (!step.isEmpty())
             {
-                updateBusy("正在处理游戏文件：" + step + "\n\n请停留在这个界面，不要切出去或划掉本应用（会中断处理）。" + (stalledNoted ? "\n\n这一步比平常久了很多。如果再过几分钟还没有变化，请长按桌面上的 Port17 图标，选“导出日志”，把日志发给我们。" : ""));
+                updateBusy("正在处理游戏文件：" + step + "\n\n请停留在这个界面，不要切出去或划掉本应用（会中断处理）。" + (stalledNoted ? "\n\n这一步比平常久了很多。如果再过几分钟还没有变化，请点左下角「工具」、下拉通知栏，或长按桌面 Port17 图标选「导出日志」发给我们。" : ""));
             }
             // The setup process gone without a result (it crashed): given up a few seconds later.
             if (System.currentTimeMillis() - started > 5000 && !setupRunning())

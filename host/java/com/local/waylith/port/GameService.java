@@ -81,7 +81,7 @@ public final class GameService extends Service
     public int onStartCommand(Intent intent, int flags, int startId)
     {
         ImportService.goForeground(this, ID, ImportService.notification(this, "game", "游戏运行", android.R.drawable.ic_media_play,
-            "游戏在运行，切到别的应用时不会被系统清掉"));
+            "游戏在运行，切到别的应用时不会被系统清掉", true, true));
         return START_NOT_STICKY;
     }
 

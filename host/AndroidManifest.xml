@@ -50,9 +50,23 @@
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard|screenLayout|uiMode|density|fontScale|fontWeightAdjustment|navigation|touchscreen|layoutDirection|colorMode|locale|mcc|mnc">
             <meta-data android:name="android.app.lib_name" android:value="porthost" />
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Tools menu for HyperOS / HarmonyOS phones whose launcher hides app-icon shortcuts; also reachable from System Settings -> App Info. -->
+        <activity
+            android:name="com.local.waylith.port.PortToolsActivity"
+            android:label="Port17 工具"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
         <!-- "导出日志" on the launcher icon (a dynamic shortcut, Diagnostics.java): packs the logs into Download/Port17. -->

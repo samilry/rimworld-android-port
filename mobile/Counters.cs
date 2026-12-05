@@ -157,6 +157,8 @@ namespace PortMobile
 				}
 				// Whether the main menu tells of Workshop mods with a newer version.
 				UpdateNotice.OptionRow(listing);
+				// Export logs, re-import game, open files and pin shortcuts (for HyperOS / HarmonyOS launchers).
+				PortTools.OptionRow(listing);
 			}
 			catch (Exception e)
 			{
